@@ -1,6 +1,7 @@
-streamlit>=1.40
-pandas>=2.2
-numpy>=1.26
-pyarrow>=18.0
+streamlit>=1.40,<2
+pandas>=2.2,<4
+numpy>=1.26,<3
+pyarrow>=18
 requests>=2.32
 plotly>=5.24
+pytest>=8
