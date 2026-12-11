@@ -1,11 +1,21 @@
 import pandas as pd
 import streamlit as st
-from src.data import load_team_games,prepare_games
+from src.data import load_team_games,prepare_games,download_seasons
 from src.model import ratings_as_of,predict_matchup
 st.set_page_config(page_title='CBB Quant',page_icon='🏀',layout='wide')
 st.title('🏀 CBB Quant');st.caption('College basketball projections, team ratings, and betting research')
 with st.sidebar:
  st.header('Model controls');neutral=st.checkbox('Neutral-site game',False);st.caption('Place source Parquet files in data/raw/. Raw data is not committed to Git.')
+with st.expander('Get historical data',expanded=True):
+ start_year=st.selectbox('First season file to download',list(range(2003,2027)),index=12,format_func=lambda y:f'{y} file')
+ if st.button('Download / update public data',type='primary'):
+  with st.spinner('Downloading public season files from SportsDataverse...'):
+   try:
+    downloaded,missing_years=download_seasons(start_year=start_year)
+    st.success(f'Downloaded {len(downloaded)} new files. Existing files were kept.')
+    if missing_years:st.warning('No release assets found for: '+', '.join(map(str,missing_years)))
+    st.rerun()
+   except Exception as exc:st.error(f'Download failed: {exc}')
 raw,errors=load_team_games();games=prepare_games(raw)
 if games.empty:
  st.warning('No team-game data found. No predictions are being generated.')
