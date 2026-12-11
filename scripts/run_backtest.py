@@ -1,18 +1,14 @@
-"""Run a local walk-forward evaluation over downloaded SportsDataverse seasons."""
+"""Run local walk-forward evaluation on downloaded source data."""
 import json
 from pathlib import Path
-from src.data import load_team_games, prepare_games
+from src.data import load_team_games,load_schedules,prepare_games
 from src.backtest import walk_forward_backtest
-
-raw, errors = load_team_games()
-if errors:
-    print("Data warnings:", *errors, sep="\n")
-games = prepare_games(raw)
-if games.empty:
-    raise SystemExit("No parquet data found in data/raw. Run the dashboard data download first.")
-predictions, metrics = walk_forward_backtest(games, min_team_games=3)
-Path("data/processed").mkdir(parents=True, exist_ok=True)
-if not predictions.empty:
-    predictions.to_csv("data/processed/walk_forward_predictions.csv", index=False)
-Path("data/processed/backtest_metrics.json").write_text(json.dumps(metrics, indent=2, default=str))
-print(json.dumps(metrics, indent=2, default=str))
+raw,errors=load_team_games(); schedules,schedule_errors=load_schedules()
+if errors or schedule_errors: print("Data warnings:",*(errors+schedule_errors),sep="\n")
+games=prepare_games(raw,schedules)
+if games.empty: raise SystemExit("No team-box Parquet data found in data/raw.")
+predictions,metrics=walk_forward_backtest(games,min_team_games=3,max_games=1500)
+Path("data/processed").mkdir(parents=True,exist_ok=True)
+if not predictions.empty: predictions.to_csv("data/processed/walk_forward_predictions.csv",index=False)
+Path("data/processed/backtest_metrics.json").write_text(json.dumps(metrics,indent=2,default=str))
+print(json.dumps(metrics,indent=2,default=str))
