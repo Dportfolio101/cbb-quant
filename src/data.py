@@ -19,7 +19,7 @@ def normalize_columns(df):
  if 'home_away' in out:out['home_away']=out.home_away.astype(str).str.lower()
  return out
 def download_seasons(start_year=2015,end_year=None,data_dir=RAW_DIR):
- end_year=end_year or pd.Timestamp.utcnow().year;dest=Path(data_dir);dest.mkdir(parents=True,exist_ok=True)
+ end_year=end_year or pd.Timestamp.utcnow().year+1;dest=Path(data_dir);dest.mkdir(parents=True,exist_ok=True)
  response=requests.get(RELEASE_API,timeout=30);response.raise_for_status();assets=response.json().get('assets',[])
  by_year={}
  for asset in assets:
