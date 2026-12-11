@@ -1,12 +1,26 @@
 # CBB Quant
 
-A transparent NCAA men's college basketball forecasting and betting research dashboard.
+A transparent NCAA men's college basketball forecasting and betting-research dashboard.
 
 ## Run locally
-Install dependencies with `python -m pip install -r requirements.txt`, then run `streamlit run streamlit_app.py`.
+```bash
+python -m pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+Use the sidebar to download public season-level ESPN team-box and schedule Parquet files. Raw files are stored in `data/raw/` and excluded from Git. Run a local walk-forward evaluation from the Backtesting tab or `python scripts/run_backtest.py`.
 
 ## Data
-The app can download public season-level team box-score Parquet files from the SportsDataverse release into `data/raw/`. Raw files are excluded from Git. Source: https://github.com/sportsdataverse/sportsdataverse-data/releases. Review the source's current license and preserve required attribution.
+- ESPN team box scores: SportsDataverse release `espn_mens_college_basketball_team_boxscores`.
+- ESPN schedules: SportsDataverse release `espn_mens_college_basketball_schedules`.
+- Column documentation: https://github.com/sportsdataverse/hoopR-mbb-data/tree/main/docs/datasets
+
+Team boxes and schedules are joined on ESPN `game_id`. Schedule `neutral_site` metadata is required for home-court-aware backtesting; games without it are excluded rather than assigned a guessed venue type. Review source licensing and attribution requirements before redistribution.
 
 ## Model status
-The initial baseline estimates possessions, opponent-adjusted offensive and defensive efficiency, pace, score, spread, total, and provisional win probability. It is **not a validated betting model** and does not claim profitability. Walk-forward backtesting, calibrated probabilities, market odds ingestion, lineup/injury context, and automated refresh remain future work. No betting edge should be considered reliable until those steps are complete.
+The current implementation is an interpretable baseline: box-score possession estimates, time-decayed opponent-adjusted efficiency, shrinkage for low samples, projected pace and scoring, and a provisional home-court adjustment. The backtester uses strict chronological cutoffs and holds out all games on the same date.
+
+**This is not yet a validated betting model.** Win probabilities use an uncalibrated fixed margin standard deviation. Injuries, player availability, roster continuity, rest/travel, market odds, closing-line value, and betting ROI are not modeled. The EV calculator is arithmetic only and depends on the probability entered.
+
+## Tests
+GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
