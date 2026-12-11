@@ -1,9 +1,11 @@
 from pathlib import Path
 import re
+import requests
 import pandas as pd
 import numpy as np
 RAW_DIR=Path('data/raw')
-ALIASES={'game_id':['game_id','event_id','id'],'date':['game_date','date','event_date','start_date'],'team':['team_display_name','team_name','team','school'],'opponent':['opponent_display_name','opponent_name','opponent','opp_team'],'home_away':['home_away','home_away_flag','location'],'points':['team_score','points','score','team_points'],'opp_points':['opponent_team_score','opponent_score','opp_score','opp_points'],'fga':['field_goals_attempted','field_goal_attempts','fga'],'fta':['free_throws_attempted','free_throw_attempts','fta'],'orb':['offensive_rebounds','offensive_rebound','orb'],'tov':['turnovers','total_turnovers','tov']}
+RELEASE_API='https://api.github.com/repos/sportsdataverse/sportsdataverse-data/releases/tags/espn_mens_college_basketball_team_boxscores'
+ALIASES={'game_id':['game_id','event_id','id'],'date':['game_date','date','event_date','start_date'],'team':['team_display_name','team_name','team','school','team_short_display_name'],'opponent':['opponent_display_name','opponent_name','opponent','opp_team'],'home_away':['home_away','home_away_flag','location','team_home_away'],'points':['team_score','points','score','team_points'],'opp_points':['opponent_team_score','opponent_score','opp_score','opp_points'],'fga':['field_goals_attempted','field_goal_attempts','fga'],'fta':['free_throws_attempted','free_throw_attempts','fta'],'orb':['offensive_rebounds','offensive_rebound','orb'],'tov':['turnovers','total_turnovers','tov']}
 def norm(s):return re.sub(r'[^a-z0-9]+','_',str(s).strip().lower()).strip('_')
 def normalize_columns(df):
  out=df.copy();lookup={norm(c):c for c in out.columns};rename={}
@@ -16,6 +18,21 @@ def normalize_columns(df):
   if c in out:out[c]=pd.to_numeric(out[c],errors='coerce')
  if 'home_away' in out:out['home_away']=out.home_away.astype(str).str.lower()
  return out
+def download_seasons(start_year=2015,end_year=None,data_dir=RAW_DIR):
+ end_year=end_year or pd.Timestamp.utcnow().year;dest=Path(data_dir);dest.mkdir(parents=True,exist_ok=True)
+ response=requests.get(RELEASE_API,timeout=30);response.raise_for_status();assets=response.json().get('assets',[])
+ by_year={}
+ for asset in assets:
+  m=re.fullmatch(r'team_box_(\\d{4})\\.parquet',asset.get('name',''))
+  if m:by_year[int(m.group(1))]=asset['browser_download_url']
+ downloaded=[];missing=[]
+ for year in range(start_year,end_year+1):
+  name=f'team_box_{year}.parquet';path=dest/name
+  if path.exists() and path.stat().st_size>0:continue
+  url=by_year.get(year)
+  if not url:missing.append(year);continue
+  r=requests.get(url,timeout=120);r.raise_for_status();path.write_bytes(r.content);downloaded.append(name)
+ return downloaded,missing
 def load_team_games(data_dir=RAW_DIR):
  frames=[];errors=[]
  for f in sorted(Path(data_dir).glob('*.parquet')):
