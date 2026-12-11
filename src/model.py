@@ -1,111 +1,56 @@
-"""Transparent opponent-adjusted efficiency baseline for NCAA men's basketball.
-
-All ratings are calculated strictly from games before the requested cutoff.
-The model is a research baseline; probabilities are not calibrated betting prices.
-"""
+"""Opponent-adjusted team strength baseline with time decay and shrinkage."""
 import math
 import numpy as np
 import pandas as pd
+HOME_COURT_POINTS=3.0
+MARGIN_SD_PROVISIONAL=11.5
 
-HOME_COURT_POINTS = 3.0
-MARGIN_SD_PROVISIONAL = 11.5
-POSSESSION_MIN, POSSESSION_MAX = 45.0, 90.0
-
-def _weighted_mean(values, weights, fallback):
-    values = np.asarray(values, dtype=float)
-    weights = np.asarray(weights, dtype=float)
-    mask = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
-    return float(np.average(values[mask], weights=weights[mask])) if mask.any() else float(fallback)
-
-def _as_naive_timestamp(value):
-    ts = pd.Timestamp(value)
-    if ts.tzinfo is not None:
-        ts = ts.tz_convert(None)
-    return ts
+def _cutoff(value):
+    ts=pd.Timestamp(value)
+    return ts.tz_convert(None) if ts.tzinfo is not None else ts
 
 def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5):
-    """Return team ratings using only games with date < as_of.
-
-    Recent games receive exponential decay; early-season estimates shrink toward
-    the current sample's league average with a five-game equivalent prior.
-    """
-    if games.empty:
-        return pd.DataFrame()
-    cutoff = _as_naive_timestamp(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
-    required = ["date", "team", "opponent", "points", "opp_points", "poss_est"]
-    missing = set(required) - set(games.columns)
-    if missing:
-        raise ValueError("Missing model fields: " + ", ".join(sorted(missing)))
-    data = games.loc[games["date"] < cutoff].dropna(subset=required).copy()
-    data = data[data["poss_est"].between(POSSESSION_MIN, POSSESSION_MAX)]
-    data = data[(data["points"] >= 0) & (data["opp_points"] >= 0)]
-    if data.empty:
-        return pd.DataFrame()
-    data["team"] = data["team"].astype(str)
-    data["opponent"] = data["opponent"].astype(str)
-    age_days = (cutoff - data["date"]).dt.total_seconds().div(86400).clip(lower=0)
-    data["weight"] = np.power(0.5, age_days / float(half_life_days))
-    data["raw_off"] = 100.0 * data["points"] / data["poss_est"]
-    data["raw_def"] = 100.0 * data["opp_points"] / data["poss_est"]
-    league_off = _weighted_mean(data["raw_off"], data["weight"], 100.0)
-    league_def = _weighted_mean(data["raw_def"], data["weight"], 100.0)
-    teams = sorted(set(data["team"]) | set(data["opponent"]))
-    off = {team: league_off for team in teams}
-    deff = {team: league_def for team in teams}
-    # Iterative opponent adjustment: offense is adjusted for opponents' defense,
-    # defense for opponents' offense. Shrink low-sample teams toward league mean.
+    if games.empty: return pd.DataFrame()
+    if half_life_days<=0 or prior_games<0: raise ValueError("Invalid decay or prior.")
+    cutoff=_cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    required=["date","team","opponent","points","opp_points","poss_est"]
+    missing=set(required)-set(games.columns)
+    if missing: raise ValueError("Missing model fields: "+", ".join(sorted(missing)))
+    d=games.loc[games.date<cutoff].dropna(subset=required).copy()
+    d=d[d.poss_est.between(45,90)&(d.points>=0)&(d.opp_points>=0)]
+    if d.empty: return pd.DataFrame()
+    d["team"]=d.team.astype(str); d["opponent"]=d.opponent.astype(str)
+    age=(cutoff-d.date).dt.total_seconds().div(86400).clip(lower=0)
+    d["weight"]=np.power(.5,age/float(half_life_days))
+    d["raw_off"]=100*d.points/d.poss_est; d["raw_def"]=100*d.opp_points/d.poss_est
+    total=d.weight.sum()
+    league_off=float((d.raw_off*d.weight).sum()/total); league_def=float((d.raw_def*d.weight).sum()/total)
+    teams=sorted(set(d.team)|set(d.opponent))
+    off=pd.Series(league_off,index=teams,dtype=float); deff=pd.Series(league_def,index=teams,dtype=float)
     for _ in range(20):
-        next_off, next_def = {}, {}
-        for team in teams:
-            own = data[data["team"] == team]
-            faced = data[data["opponent"] == team]
-            if len(own):
-                adj = own["raw_off"].to_numpy() - np.array([deff.get(x, league_def) - league_def for x in own["opponent"]])
-                mean = _weighted_mean(adj, own["weight"], league_off)
-                total_w = float(own["weight"].sum())
-                next_off[team] = (mean * total_w + league_off * prior_games) / (total_w + prior_games)
-            else:
-                next_off[team] = league_off
-            if len(faced):
-                adj = faced["raw_def"].to_numpy() - np.array([off.get(x, league_off) - league_off for x in faced["team"]])
-                mean = _weighted_mean(adj, faced["weight"], league_def)
-                total_w = float(faced["weight"].sum())
-                next_def[team] = (mean * total_w + league_def * prior_games) / (total_w + prior_games)
-            else:
-                next_def[team] = league_def
-        off, deff = next_off, next_def
-    pace_by_team = data.groupby("team").apply(lambda x: _weighted_mean(x["poss_est"], x["weight"], data["poss_est"].mean()), include_groups=False).to_dict()
-    count_by_team = data.groupby("team").size().to_dict()
-    weight_by_team = data.groupby("team")["weight"].sum().to_dict()
-    return pd.DataFrame([{
-        "team": team, "off_adj": off[team], "def_adj": deff[team],
-        "pace": float(pace_by_team.get(team, data["poss_est"].mean())),
-        "games": int(count_by_team.get(team, 0)),
-        "effective_games": float(weight_by_team.get(team, 0.0)),
-    } for team in teams])
+        adj=d.raw_off-(d.opponent.map(deff).fillna(league_def).to_numpy()-league_def)
+        num=(pd.Series(adj,index=d.index)*d.weight).groupby(d.team).sum(); den=d.groupby("team").weight.sum()
+        no=(num+league_off*prior_games)/(den+prior_games)
+        adjd=d.raw_def-(d.team.map(off).fillna(league_off).to_numpy()-league_off)
+        numd=(pd.Series(adjd,index=d.index)*d.weight).groupby(d.opponent).sum(); dend=d.groupby("opponent").weight.sum()
+        nd=(numd+league_def*prior_games)/(dend+prior_games)
+        off=no.reindex(teams).fillna(league_off); deff=nd.reindex(teams).fillna(league_def)
+    pn=(d.poss_est*d.weight).groupby(d.team).sum(); pdn=d.groupby("team").weight.sum()
+    pace=(pn/pdn).reindex(teams).fillna(d.poss_est.mean())
+    counts=d.groupby("team").size().reindex(teams).fillna(0)
+    effective=d.groupby("team").weight.sum().reindex(teams).fillna(0)
+    return pd.DataFrame({"team":teams,"off_adj":off.to_numpy(),"def_adj":deff.to_numpy(),"pace":pace.to_numpy(),"games":counts.astype(int).to_numpy(),"effective_games":effective.to_numpy()})
 
-def predict_matchup(ratings, away, home, neutral=False, home_court_points=HOME_COURT_POINTS, margin_sd=MARGIN_SD_PROVISIONAL):
-    if ratings.empty:
-        raise ValueError("No historical games available before the prediction date.")
-    indexed = ratings.set_index("team")
-    if away not in indexed.index or home not in indexed.index:
-        raise ValueError("One or both teams do not have pregame ratings.")
-    away_rating, home_rating = indexed.loc[away], indexed.loc[home]
-    possessions = float(np.clip((away_rating["pace"] + home_rating["pace"]) / 2, 55, 82))
-    league_eff = float((ratings["off_adj"].mean() + ratings["def_adj"].mean()) / 2)
-    away_eff = float(np.clip(away_rating["off_adj"] + home_rating["def_adj"] - league_eff, 80, 135))
-    home_eff = float(np.clip(home_rating["off_adj"] + away_rating["def_adj"] - league_eff, 80, 135))
-    away_points = possessions * away_eff / 100
-    home_points = possessions * home_eff / 100 + (0.0 if neutral else float(home_court_points))
-    margin = home_points - away_points
-    z = margin / (float(margin_sd) * math.sqrt(2))
-    home_probability = 0.5 * (1.0 + math.erf(z))
-    return {
-        "away_points": float(away_points), "home_points": float(home_points),
-        "total": float(away_points + home_points), "home_margin": float(margin),
-        "home_spread": float(-margin), "home_win_prob": float(home_probability),
-        "away_win_prob": float(1.0 - home_probability), "possessions": possessions,
-        "away_games": int(away_rating["games"]), "home_games": int(home_rating["games"]),
-        "home_court_points": 0.0 if neutral else float(home_court_points),
-        "probability_status": "PROVISIONAL - not calibrated",
-    }
+def predict_matchup(ratings,away,home,neutral=False,home_court_points=HOME_COURT_POINTS,margin_sd=MARGIN_SD_PROVISIONAL):
+    if ratings.empty: raise ValueError("No historical games available before prediction date.")
+    if margin_sd<=0: raise ValueError("margin_sd must be positive.")
+    x=ratings.set_index("team")
+    if away not in x.index or home not in x.index: raise ValueError("One or both teams lack pregame ratings.")
+    a=x.loc[away]; h=x.loc[home]
+    pace=float(np.clip((a.pace+h.pace)/2,55,82))
+    league=float((ratings.off_adj.mean()+ratings.def_adj.mean())/2)
+    ae=float(np.clip(a.off_adj+h.def_adj-league,80,135))
+    he=float(np.clip(h.off_adj+a.def_adj-league,80,135))
+    ap=pace*ae/100; hp=pace*he/100+(0 if neutral else float(home_court_points))
+    margin=hp-ap; p=.5*(1+math.erf(margin/(float(margin_sd)*math.sqrt(2))))
+    return {"away_points":float(ap),"home_points":float(hp),"total":float(ap+hp),"home_margin":float(margin),"home_spread":float(-margin),"home_win_prob":float(p),"away_win_prob":float(1-p),"possessions":pace,"away_games":int(a.games),"home_games":int(h.games),"probability_status":"PROVISIONAL - not calibrated"}
