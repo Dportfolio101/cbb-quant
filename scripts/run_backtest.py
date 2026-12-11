@@ -1,6 +1,8 @@
 """Run local walk-forward evaluation on downloaded source data."""
 import json
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.data import load_team_games,load_schedules,prepare_games
 from src.backtest import walk_forward_backtest
 raw,errors=load_team_games(); schedules,schedule_errors=load_schedules()
