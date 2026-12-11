@@ -1,4 +1,5 @@
 """Chronological game-level backtesting with pregame-only ratings."""
+import numpy as np
 import pandas as pd
 from .model import ratings_as_of,predict_matchup
 
@@ -47,9 +48,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
     metrics={"games":int(len(result)),"date_start":str(result.date.min().date()),"date_end":str(result.date.max().date()),
       "spread_mae":float(abs(me).mean()),"spread_rmse":float((me**2).mean()**.5),"total_mae":float(abs(te).mean()),
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
-      "home_win_log_loss":float(-(y*p.__array__().clip(1e-6,1-1e-6).__class__ if False else 0)) if False else 0.0,
+      "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge."}
-    import numpy as np
-    metrics["home_win_log_loss"]=float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p)))
     return result,metrics
