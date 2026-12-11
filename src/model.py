@@ -51,6 +51,8 @@ def predict_matchup(ratings,away,home,neutral=False,home_court_points=HOME_COURT
     league=float((ratings.off_adj.mean()+ratings.def_adj.mean())/2)
     ae=float(np.clip(a.off_adj+h.def_adj-league,80,135))
     he=float(np.clip(h.off_adj+a.def_adj-league,80,135))
-    ap=pace*ae/100; hp=pace*he/100+(0 if neutral else float(home_court_points))
+    base_away=pace*ae/100; base_home=pace*he/100
+    hca=0.0 if neutral else float(home_court_points)
+    ap=base_away-hca/2; hp=base_home+hca/2
     margin=hp-ap; p=.5*(1+math.erf(margin/(float(margin_sd)*math.sqrt(2))))
     return {"away_points":float(ap),"home_points":float(hp),"total":float(ap+hp),"home_margin":float(margin),"home_spread":float(-margin),"home_win_prob":float(p),"away_win_prob":float(1-p),"possessions":pace,"away_games":int(a.games),"home_games":int(h.games),"probability_status":"PROVISIONAL - not calibrated"}
