@@ -51,3 +51,9 @@ def test_zero_odds_invalid():
 def test_game_table_pairs_both_sides():
     t=build_game_table(sample_games())
     assert len(t)==4 and not t.neutral.any()
+
+
+def test_missing_box_score_inputs_do_not_become_zero():
+    raw=pd.DataFrame({"fga":[50],"fta":[None],"orb":[8],"tov":[10]})
+    prepared=prepare_games(raw)
+    assert pd.isna(prepared.loc[0,"poss_est"])
