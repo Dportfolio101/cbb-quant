@@ -141,7 +141,7 @@ def prepare_games(frame, schedules=None):
     data = frame.copy()
     required = {"fga", "fta", "orb", "tov"}
     if required.issubset(data.columns):
-        data["poss_est"] = data["fga"] - data["orb"].fillna(0) + data["tov"].fillna(0) + 0.475 * data["fta"].fillna(0)
+        data["poss_est"] = data["fga"] - data["orb"] + data["tov"] + 0.475 * data["fta"]
     else:
         data["poss_est"] = np.nan
     if "home_away" in data:
