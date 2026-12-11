@@ -23,7 +23,7 @@ def download_seasons(start_year=2015,end_year=None,data_dir=RAW_DIR):
  response=requests.get(RELEASE_API,timeout=30);response.raise_for_status();assets=response.json().get('assets',[])
  by_year={}
  for asset in assets:
-  m=re.fullmatch(r'team_box_(\\d{4})\\.parquet',asset.get('name',''))
+  m=re.fullmatch(r'team_box_([0-9]{4})[.]parquet',asset.get('name',''))
   if m:by_year[int(m.group(1))]=asset['browser_download_url']
  downloaded=[];missing=[]
  for year in range(start_year,end_year+1):
