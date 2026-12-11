@@ -1,27 +1,51 @@
 import pandas as pd
-from src.model import ratings_as_of, predict_matchup
+import pytest
+from src.data import normalize_columns,prepare_games
+from src.model import ratings_as_of,predict_matchup
+from src.markets import american_to_decimal,decimal_to_american,moneyline_ev
+from src.backtest import build_game_table
 
 def sample_games():
-    rows = []
-    for date, home, away, hp, ap in [
-        ("2025-11-01", "Alpha", "Beta", 80, 70),
-        ("2025-11-04", "Beta", "Gamma", 72, 68),
-        ("2025-11-08", "Gamma", "Alpha", 65, 75),
-        ("2025-11-12", "Alpha", "Gamma", 82, 66),
-    ]:
-        for team, opp, pts, opp_pts in [(home, away, hp, ap), (away, home, ap, hp)]:
-            rows.append({"date": pd.Timestamp(date), "team": team, "opponent": opp, "points": pts,
-                         "opp_points": opp_pts, "poss_est": 68.0})
+    rows=[]
+    for date,home,away,hp,ap in [("2025-11-01","Alpha","Beta",80,70),("2025-11-04","Beta","Gamma",72,68),("2025-11-08","Gamma","Alpha",65,75),("2025-11-12","Alpha","Gamma",82,66)]:
+        gid=f"{date}-{home}"
+        for team,opp,pts,opp_pts,side in [(home,away,hp,ap,"home"),(away,home,ap,hp,"away")]:
+            rows.append({"game_id":gid,"date":pd.Timestamp(date),"team":team,"opponent":opp,"points":pts,"opp_points":opp_pts,
+              "poss_est":68.0,"is_home":side=="home","is_away":side=="away","neutral_site":False})
     return pd.DataFrame(rows)
 
-def test_cutoff_excludes_same_day_game():
-    games = sample_games()
-    ratings = ratings_as_of(games, "2025-11-08")
-    assert ratings["games"].sum() == 4
+def test_real_sportsdataverse_columns_normalize():
+    raw=pd.DataFrame({"game_id":[1],"game_date":["2026-01-01"],"team_display_name":["Alpha"],
+      "opponent_team_display_name":["Beta"],"team_score":[80],"opponent_team_score":[70],
+      "field_goals_attempted":[55],"free_throws_attempted":[20],"offensive_rebounds":[10],"turnovers":[12],"team_home_away":["home"]})
+    d=normalize_columns(raw)
+    assert d.loc[0,"team"]=="Alpha" and d.loc[0,"opponent"]=="Beta" and d.loc[0,"points"]==80
+    p=prepare_games(d,pd.DataFrame({"game_id":[1],"neutral_site":[True]}))
+    assert bool(p.loc[0,"is_home"]) and bool(p.loc[0,"neutral_site"]) and p.loc[0,"poss_est"]>0
 
-def test_prediction_outputs_sane_scores_and_probabilities():
-    ratings = ratings_as_of(sample_games(), "2025-11-20")
-    pred = predict_matchup(ratings, "Beta", "Alpha")
-    assert 45 <= pred["possessions"] <= 82
-    assert 0 < pred["home_win_prob"] < 1
-    assert abs(pred["home_win_prob"] + pred["away_win_prob"] - 1) < 1e-10
+def test_cutoff_excludes_same_day():
+    r=ratings_as_of(sample_games(),"2025-11-08")
+    assert r.games.sum()==4
+
+def test_predictions_are_sane():
+    r=ratings_as_of(sample_games(),"2025-11-20")
+    f=predict_matchup(r,"Beta","Alpha")
+    assert 55<=f["possessions"]<=82 and 0<f["home_win_prob"]<1
+    assert f["home_win_prob"]+f["away_win_prob"]==pytest.approx(1)
+
+def test_neutral_removes_home_advantage():
+    r=ratings_as_of(sample_games(),"2025-11-20")
+    h=predict_matchup(r,"Beta","Alpha",False); n=predict_matchup(r,"Beta","Alpha",True)
+    assert h["home_points"]-n["home_points"]==pytest.approx(3)
+
+def test_moneyline_math():
+    assert american_to_decimal(-110)==pytest.approx(1.9090909)
+    assert decimal_to_american(2)==pytest.approx(100)
+    assert moneyline_ev(.55,-110,100)["ev"]>0
+
+def test_zero_odds_invalid():
+    with pytest.raises(ValueError): american_to_decimal(0)
+
+def test_game_table_pairs_both_sides():
+    t=build_game_table(sample_games())
+    assert len(t)==4 and not t.neutral.any()
