@@ -20,7 +20,7 @@ def normalize_columns(df):
  return out
 def download_seasons(start_year=2015,end_year=None,data_dir=RAW_DIR):
  end_year=end_year or pd.Timestamp.utcnow().year+1;dest=Path(data_dir);dest.mkdir(parents=True,exist_ok=True)
- response=requests.get(RELEASE_API,timeout=30);response.raise_for_status();assets=response.json().get('assets',[])
+ response=requests.get(RELEASE_API,timeout=30);response.raise_for_status();release=response.json();asset_response=requests.get(release['assets_url']+'?per_page=100&page=1',timeout=30);asset_response.raise_for_status();assets=asset_response.json()
  by_year={}
  for asset in assets:
   m=re.fullmatch(r'team_box_([0-9]{4})[.]parquet',asset.get('name',''))
