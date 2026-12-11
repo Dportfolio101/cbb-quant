@@ -4,6 +4,9 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-data/
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
 *.duckdb
 .DS_Store
