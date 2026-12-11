@@ -36,7 +36,9 @@ def test_predictions_are_sane():
 def test_neutral_removes_home_advantage():
     r=ratings_as_of(sample_games(),"2025-11-20")
     h=predict_matchup(r,"Beta","Alpha",False); n=predict_matchup(r,"Beta","Alpha",True)
-    assert h["home_points"]-n["home_points"]==pytest.approx(3)
+    assert h["home_points"]-n["home_points"]==pytest.approx(1.5)
+    assert h["away_points"]-n["away_points"]==pytest.approx(-1.5)
+    assert h["total"]==pytest.approx(n["total"])
 
 def test_moneyline_math():
     assert american_to_decimal(-110)==pytest.approx(1.9090909)
