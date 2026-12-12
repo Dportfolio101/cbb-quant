@@ -120,9 +120,10 @@ with backtest_tab:
                     total_delta=f"{metrics['total_mae_improvement_pct']:+.1f}% vs baseline" if metrics["total_mae_improvement_pct"] is not None else None
                     a.metric("Evaluated games",f"{metrics['games']:,}"); b.metric("Spread MAE",f"{metrics['spread_mae']:.2f}",delta=spread_delta)
                     c.metric("Total MAE",f"{metrics['total_mae']:.2f}",delta=total_delta); d.metric("Raw win Brier",f"{metrics['home_win_brier']:.4f}")
-                    e=st.columns(1)[0]
+                    e,f=st.columns(2)
                     e.metric("Rolling calibrated spread MAE",f"{metrics['calibrated_spread_mae']:.2f}")
-                    st.caption("Rolling spread calibration learns separate neutral-site and home-game offsets using completed earlier dates. Win probabilities remain uncalibrated. Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
+                    f.metric("Rolling calibrated win Brier",f"{metrics['calibrated_home_win_brier']:.4f}")
+                    st.caption("Rolling calibration learns separate neutral-site and home-game margin offsets using completed earlier dates only. The calibrated win probability applies that prior-date residual offset with a provisional fixed margin standard deviation; compare its Brier score with the raw probability before relying on it. Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
                     st.json(metrics); st.dataframe(forecasts.tail(100),use_container_width=True,hide_index=True)
                     st.download_button("Download predictions CSV",forecasts.to_csv(index=False),"cbb_walk_forward_predictions.csv","text/csv")
                     if market_file is not None:
@@ -132,7 +133,7 @@ with backtest_tab:
                             st.subheader("Closing-market benchmark")
                             st.caption("Market lines are medianed across uploaded providers. home_spread must be the home team's handicap (home favorite = negative).")
                             st.json(market_metrics)
-                            st.dataframe(matched[["date","home","away","pred_margin","home_spread","pred_total","total","home_win_prob","market_home_win_prob"]].tail(100),use_container_width=True,hide_index=True)
+                            st.dataframe(matched[["date","home","away","pred_margin","home_spread","pred_total","total","home_win_prob","calibrated_home_win_prob","market_home_win_prob"]].tail(100),use_container_width=True,hide_index=True)
                         except Exception as market_exc:
                             st.error(f"Closing-market comparison failed: {market_exc}")
                     st.info("These are forecast diagnostics, not betting ROI or evidence of an edge.")
