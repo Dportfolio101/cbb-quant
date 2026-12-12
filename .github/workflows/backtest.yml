@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "scripts/run_backtest.py"
       - "scripts/run_team_hca_experiment.py"
+      - "scripts/run_market_blend_experiment.py"
       - "requirements.txt"
       - "README.md"
   pull_request:
