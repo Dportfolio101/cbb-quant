@@ -84,15 +84,16 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
             try:
+                neutral_pred=None
                 if team_specific_hca and not game.neutral:
                     hca_detail=estimate_team_hca_from_residuals(past_home_residuals,game.home,date)
                     game_hca=hca_detail["points"]
+                    neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,
+                                                 home_court_points=0.0,use_four_factors=use_four_factors)
                 else:
                     hca_detail={"points": estimated_hca, "team_effective_games": 0.0,
                                 "global_effective_games": 0.0}
                     game_hca=0.0 if game.neutral else estimated_hca
-                neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,
-                                             home_court_points=0.0,use_four_factors=use_four_factors)
                 pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,
                                      home_court_points=game_hca,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
@@ -108,7 +109,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
-            if not game.neutral:
+            if neutral_pred is not None:
                 day_home_residuals.append((date,game.home,margin-neutral_pred["home_margin"]))
         # Do not let an earlier tip on this calendar date calibrate a later tip on the same date.
         past_residuals.extend(day_residuals)
