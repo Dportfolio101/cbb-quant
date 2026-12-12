@@ -210,3 +210,27 @@ def prepare_conference_standings(raw):
     else:
         wide["conference_rank"] = wide.groupby(["season", "group_name"])["wins"].rank(method="min", ascending=False)
     return wide
+
+
+def load_schedule_games(data_dir=RAW_DIR):
+    """Load full schedule metadata needed for future-game WAB projections."""
+    frames, errors = [], []
+    columns = ["game_id", "season", "date", "home_display_name", "away_display_name",
+               "neutral_site", "status_type_completed", "status_type_state"]
+    for file in sorted(Path(data_dir).glob("mbb_schedule_*.parquet")):
+        try:
+            raw = pd.read_parquet(file)
+            available = [col for col in columns if col in raw.columns]
+            if not {"game_id", "date", "home_display_name", "away_display_name"}.issubset(available):
+                errors.append(f"{file.name}: missing future-schedule fields")
+                continue
+            part = raw[available].copy()
+            part["date"] = pd.to_datetime(part["date"], errors="coerce", utc=True).dt.tz_convert(None)
+            part["source_file"] = file.name
+            frames.append(part)
+        except Exception as exc:
+            errors.append(f"{file.name}: {exc}")
+    if not frames:
+        return pd.DataFrame(columns=columns), errors
+    schedule = pd.concat(frames, ignore_index=True, sort=False)
+    return schedule.drop_duplicates("game_id", keep="last"), errors
