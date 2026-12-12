@@ -1,4 +1,7 @@
-"""Generate a pregame matchup forecast from downloaded real data."""
+"""Generate a pregame matchup forecast from downloaded real data.
+
+Run from any working directory; the repo root is added to sys.path below.
+"""
 import json
 import re
 from pathlib import Path
