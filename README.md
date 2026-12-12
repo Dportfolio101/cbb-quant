@@ -20,7 +20,7 @@ Team boxes and schedules are joined on ESPN `game_id`. Schedule `neutral_site` m
 ## Model status
 The current implementation is an interpretable baseline: box-score possession estimates, time-decayed opponent-adjusted efficiency, shrinkage for low samples, projected pace and scoring, and a provisional home-court adjustment. The backtester uses strict chronological cutoffs and holds out all games on the same date.
 
-**This is not yet a validated betting model.** Win probabilities use an uncalibrated fixed margin standard deviation. Injuries, player availability, roster continuity, rest/travel, market odds, closing-line value, and betting ROI are not modeled. The EV calculator is arithmetic only and depends on the probability entered.
+**This is not yet a validated betting model.** Win probabilities use an uncalibrated fixed margin standard deviation. Injuries, player availability, roster continuity, rest/travel, market odds, closing-line value, and betting ROI are not modeled. The EV calculator is arithmetic only and depends on the probability entered. The Backtesting tab accepts a canonical closing-lines CSV and compares model forecasts with median market spread, total, and de-vigged moneyline benchmarks. Closing-line comparison alone is not CLV or ROI; price-aware bet simulation and timestamped bet/close data are still required.
 
 ## Tests
 GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
