@@ -113,7 +113,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
     bme=result.baseline_margin_error.to_numpy(); bte=result.baseline_total_error.to_numpy()
-    p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); cp=result.calibrated_home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
+    p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); cp=result.calibrated_home_win_prob.clip(1e-6,1-1e-6).to_numpy(); rp=result.rolling_sd_home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
     spread_mae=float(abs(me).mean()); baseline_spread_mae=float(abs(bme).mean())
     total_mae=float(abs(te).mean()); baseline_total_mae=float(abs(bte).mean())
     metrics={"games":int(len(result)),"date_start":str(result.date.min().date()),"date_end":str(result.date.max().date()),
