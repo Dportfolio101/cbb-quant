@@ -7,7 +7,10 @@ on:
       - "src/backtest.py"
       - "src/model.py"
       - "src/data.py"
+      - "src/resume.py"
+      - "streamlit_app.py"
       - "tests/test_model.py"
+      - "tests/test_resume.py"
       - "scripts/run_backtest.py"
       - "scripts/predict_tennessee_purdue.py"
   workflow_dispatch:
