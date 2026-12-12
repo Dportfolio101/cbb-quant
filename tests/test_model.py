@@ -112,7 +112,9 @@ def test_walk_forward_calibration_uses_only_prior_dates():
     assert (first.calibration_offset==0).all()
     assert first.calibrated_margin.notna().all()
     assert "calibrated_spread_mae" in metrics
-    assert "calibrated_home_win_brier" in metrics\n    assert forecasts.calibrated_home_win_prob.between(0, 1).all()\n    assert 0 <= metrics["calibrated_home_win_brier"] <= 1
+    assert "calibrated_home_win_brier" in metrics
+    assert forecasts.calibrated_home_win_prob.between(0, 1).all()
+    assert 0 <= metrics["calibrated_home_win_brier"] <= 1
 
 def test_same_day_games_share_identical_pregame_calibration():
     from src.backtest import walk_forward_backtest
