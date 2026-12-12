@@ -91,7 +91,7 @@ python scripts/fetch_cbbd_lines.py --start-season 2022 --end-season 2027 --sprea
 python scripts/run_market_backtest.py --cbbd-lines data/raw/market/cbbd/cbbd_latest_recorded_lines.csv --output-dir data/processed/cbbd_market
 ```
 
-The collector uses about 48 monthly calls for six seasons, well inside the documented 1,000-call monthly free allowance. It stores raw responses under `data/raw/market/cbbd/raw/` and never commits the API key. The market comparison is explicitly labelled `latest_recorded`, not closing.
+The collector uses at most about 42 monthly calls for six full seasons (fewer for the in-progress season), well inside the documented 1,000-call monthly free allowance. It stores raw responses under `data/raw/market/cbbd/raw/` and never commits the API key. The market comparison is explicitly labelled `latest_recorded`, not closing.
 
 ## Free historical sportsbook odds (DunkAPI)
 
