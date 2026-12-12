@@ -66,8 +66,12 @@ with ratings_tab:
     r=ratings_as_of(games,pd.Timestamp(through))
     if r.empty: st.info("No games available before that cutoff.")
     else:
-        st.dataframe(r.sort_values("off_adj",ascending=False).round(2),use_container_width=True,hide_index=True)
-        st.caption("Higher adjusted offense is better; lower adjusted defense is better.")
+        view=r.sort_values("off_adj",ascending=False).copy()
+        for col in ["efg_pct","tov_pct","ft_rate"]:
+            view[col]=view[col]*100
+        view=view.rename(columns={"efg_pct":"eFG %","tov_pct":"TOV %","ft_rate":"FTA/FGA %"})
+        st.dataframe(view.round(1),use_container_width=True,hide_index=True)
+        st.caption("Higher adjusted offense is better; lower adjusted defense is better. Four-factor columns are recency-weighted descriptive rates, not separate model inputs.")
 with backtest_tab:
     st.subheader("Chronological out-of-sample evaluation")
     st.write("Every forecast uses only earlier dates; all games on a given date are held out together.")
@@ -116,6 +120,7 @@ with method_tab:
 - Opponent-adjusted offensive and defensive efficiency, iterated across the schedule.
 - Exponential recency weighting and shrinkage toward league average for low samples.
 - Projected pace from each team's weighted pace; projected scoring from offense versus opponent defense.
+- Recency-weighted eFG%, turnover rate per possession, and free-throw rate are exposed as descriptive diagnostics.
 - Schedule files supply neutral-site flags; home-court points are not applied to neutral games.
 
 ### Limitations
