@@ -151,7 +151,7 @@ def compare_to_closing_market(forecasts, market_rows, team_aliases=None):
       "total_market_mae_vs_results":float(np.abs(merged.total-merged.actual_total).mean()),
       "model_home_win_brier":float(np.mean((p-y)**2)),
       "model_home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
-      "note":"This is a market-line benchmark, not ROI or CLV. For public archives labelled latest_pregame, the selected quote is the latest available timestamp at or before tipoff and is not guaranteed to be the final sportsbook close. Price-aware ROI and CLV require bet-time prices, comparable close timestamps, and realistic execution assumptions."
+      "note":"This is a market-line benchmark, not ROI or CLV. Public archives labelled latest_pregame select the latest available timestamp at or before tipoff and are not guaranteed to be the final close. CBBD latest_recorded lines have no quote timestamp or explicit closing flag and must be treated as unverified snapshots. Price-aware ROI and CLV require bet-time prices, comparable close timestamps, and realistic execution assumptions."
     }
     if "captured_at" in merged:
         result["market_timestamp_start_utc"]=str(merged.captured_at.min())
