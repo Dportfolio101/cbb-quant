@@ -73,7 +73,7 @@ The market backtest supports the SportsDataHQ men's Division I college-basketbal
    CSV files are also accepted.
 4. The importer filters to rows explicitly marked `closing`, requires a valid UTC `captured_at`, joins by game_id, and aggregates sportsbook lines to a per-game median. The report retains the earliest/latest capture timestamps and number of books represented.
 
-Outputs are written to `data/processed/market_comparison_metrics.json`, `market_matched_forecasts.csv`, and `timestamped_market_closes.parquet`. The spread convention is the home team's handicap. Coverage and timestamp completeness must be audited before treating the matched sample as representative. A close-line benchmark does not by itself establish ROI or CLV; those require timestamped prices at the model's actual bet time, realistic limits, and vig-aware execution assumptions.
+Outputs are written to `data/processed/market_comparison_metrics.json`, `market_matched_forecasts.csv`, and `timestamped_market_quotes.parquet`. The historical GitHub Actions workflow now downloads this archive and runs the market comparison after the walk-forward forecasts; it excludes the raw quote and matched-market CSV files from uploaded artifacts, retaining only summary metrics. The spread convention is the home team's handicap. Coverage and timestamp completeness must be audited before treating the matched sample as representative. A close-line benchmark does not by itself establish ROI or CLV; those require timestamped prices at the model's actual bet time, realistic limits, and vig-aware execution assumptions.
 
 ## Free historical sportsbook odds (DunkAPI)
 
