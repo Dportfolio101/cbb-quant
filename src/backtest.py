@@ -2,7 +2,7 @@
 import math
 import numpy as np
 import pandas as pd
-from .model import ratings_as_of,predict_matchup,estimate_home_court_points
+from .model import ratings_as_of,predict_matchup,estimate_home_court_points,MARGIN_SD_PROVISIONAL
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -80,7 +80,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
-              "home_win_prob":pred["home_win_prob"],"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
+              "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
@@ -90,7 +90,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
     bme=result.baseline_margin_error.to_numpy(); bte=result.baseline_total_error.to_numpy()
-    p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
+    p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); cp=result.calibrated_home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
     spread_mae=float(abs(me).mean()); baseline_spread_mae=float(abs(bme).mean())
     total_mae=float(abs(te).mean()); baseline_total_mae=float(abs(bte).mean())
     metrics={"games":int(len(result)),"date_start":str(result.date.min().date()),"date_end":str(result.date.max().date()),
@@ -99,7 +99,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "spread_rmse":float((me**2).mean()**.5),"total_mae":total_mae,"baseline_total_mae":baseline_total_mae,
       "total_mae_improvement_pct":float(100*(baseline_total_mae-total_mae)/baseline_total_mae) if baseline_total_mae else None,
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
-      "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),
+      "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),\n      "calibrated_home_win_brier":float(((cp-y)**2).mean()),\n      "calibrated_home_win_log_loss":float(-np.mean(y*np.log(cp)+(1-y)*np.log(1-cp))),\n      "calibrated_home_win_accuracy":float(((cp>=.5)==y).mean()),
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "venue_data_quality":venue_audit,
@@ -121,7 +121,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             "total_mae":float(np.abs(tp).mean()),
             "actual_home_win_rate":float(outcomes.mean()),
             "mean_predicted_home_win_probability":float(probs.mean()),
-            "home_win_brier":float(np.mean((probs-outcomes)**2)),
+            "home_win_brier":float(np.mean((probs-outcomes)**2)),\n            "calibrated_mean_home_win_probability":float(frame.calibrated_home_win_prob.mean()),\n            "calibrated_home_win_brier":float(np.mean((frame.calibrated_home_win_prob.to_numpy(dtype=float)-outcomes)**2)),
         }
 
     metrics["diagnostics"] = {
