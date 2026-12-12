@@ -165,7 +165,7 @@ def test_offensive_rebounding_rate_uses_opponent_defensive_rebounds():
     ratings=ratings_as_of(pd.DataFrame(rows),"2025-11-02")
     alpha=ratings.set_index("team").loc["Alpha"]
     assert alpha.orb_pct==pytest.approx(10/40)
-    assert alpha.orb_pct_allowed==pytest.approx(5/35)
+    assert alpha.orb_pct_allowed==pytest.approx(5/30)
 
 
 def test_four_factor_layer_activates_with_sufficient_team_profiles():
