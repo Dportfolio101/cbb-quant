@@ -85,3 +85,69 @@ def conference_power_ratings(ratings, standings):
         method="min", ascending=False).astype(int)
     return (conf.sort_values("conference_power_rank"),
             joined.sort_values(["conference", "conference_team_rank"]))
+
+
+
+def project_end_season_wab(team_games, future_schedule, ratings, as_of=None,
+                           bubble_rank=45, home_court_points=3.0, margin_sd=11.5):
+    """Project final WAB as current WAB plus remaining schedule expected-result value."""
+    current = estimate_wab(team_games, ratings, as_of, bubble_rank,
+                           home_court_points, margin_sd)
+    if current.empty:
+        return pd.DataFrame()
+    if future_schedule.empty:
+        current["projected_final_wab"] = current.wab_estimate
+        current["remaining_games"] = 0
+        return current
+    cutoff = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.utcnow()
+    if cutoff.tzinfo is not None:
+        cutoff = cutoff.tz_convert(None)
+    future = future_schedule.copy()
+    future["date"] = pd.to_datetime(future["date"], errors="coerce")
+    future = future[future.date >= cutoff]
+    if "season" in future and "season" in team_games and not team_games.empty:
+        current_season = team_games.loc[team_games.date < cutoff, "season"].max()
+        future = future[future.season == current_season]
+    if "status_type_completed" in future:
+        future = future[future.status_type_completed.fillna(False) == False]
+    if "status_type_state" in future:
+        future = future[future.status_type_state.astype(str).str.lower().eq("pre")]
+    if future.empty:
+        current["projected_final_wab"] = current.wab_estimate
+        current["remaining_games"] = 0
+        return current
+    power = ratings.copy()
+    power["net_rating"] = power.off_adj - power.def_adj
+    power = power.set_index("team")
+    if len(power) < bubble_rank:
+        return pd.DataFrame()
+    bubble_net = float(power.net_rating.sort_values(ascending=False).iloc[bubble_rank - 1])
+    expected_team = {}
+    expected_bubble = {}
+    remaining = {}
+    for game in future.itertuples(index=False):
+        home = str(game.home_display_name)
+        away = str(game.away_display_name)
+        if home not in power.index or away not in power.index:
+            continue
+        neutral = bool(getattr(game, "neutral_site", False))
+        hca = 0.0 if neutral else float(home_court_points)
+        home_net = float(power.loc[home, "net_rating"])
+        away_net = float(power.loc[away, "net_rating"])
+        home_p = 0.5 * (1 + math.erf(((home_net - away_net) * 0.70 + hca) /
+                                     (margin_sd * math.sqrt(2))))
+        bubble_home_p = 0.5 * (1 + math.erf(((bubble_net - away_net) * 0.70 + hca) /
+                                            (margin_sd * math.sqrt(2))))
+        bubble_away_p = 0.5 * (1 + math.erf(((bubble_net - home_net) * 0.70 - hca) /
+                                            (margin_sd * math.sqrt(2))))
+        for team, team_p, bubble_p in ((home, home_p, bubble_home_p),
+                                       (away, 1 - home_p, bubble_away_p)):
+            expected_team[team] = expected_team.get(team, 0.0) + team_p
+            expected_bubble[team] = expected_bubble.get(team, 0.0) + bubble_p
+            remaining[team] = remaining.get(team, 0) + 1
+    current["projected_team_wins"] = current.actual_wins + current.team.map(expected_team).fillna(0.0)
+    current["projected_bubble_wins"] = current.bubble_expected_wins + current.team.map(expected_bubble).fillna(0.0)
+    current["projected_final_wab"] = current.projected_team_wins - current.projected_bubble_wins
+    current["remaining_games"] = current.team.map(remaining).fillna(0).astype(int)
+    current["wab_method"] = current.wab_method + "; final WAB includes model win-probability projections for remaining schedule"
+    return current.sort_values("projected_final_wab", ascending=False).reset_index(drop=True)
