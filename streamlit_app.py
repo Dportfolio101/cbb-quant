@@ -26,7 +26,10 @@ with st.sidebar:
 @st.cache_data(show_spinner="Loading local season files...")
 def load_data():
     raw,errors=load_team_games(); schedules,schedule_errors=load_schedules(); standings,standing_errors=load_standings()
-    return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors,prepare_conference_standings(standings)
+    conference=prepare_conference_standings(standings)
+    if not conference.empty and "season" in conference:
+        conference=conference[conference.season==conference.season.max()]
+    return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors,conference
 
 games,raw,errors,conference_standings=load_data()
 if errors:
