@@ -70,10 +70,17 @@ jobs:
           PY
       - name: Run chronological backtests
         run: python scripts/run_backtest.py
-      - name: Upload backtest report
+      - name: Download public historical sportsbook quotes
+        run: python scripts/fetch_public_odds_archive.py
+      - name: Benchmark forecasts against latest pregame market quotes
+        run: python scripts/run_market_backtest.py --archive data/raw/market/public_ncaam_odds.csv
+      - name: Upload backtest report (exclude source market rows)
         uses: actions/upload-artifact@v4
         with:
           name: cbb-quant-backtest-${{ github.run_number }}
-          path: data/processed/
+          path: |
+            data/processed/**
+            !data/processed/timestamped_market_quotes.parquet
+            !data/processed/market_matched_forecasts.csv
           if-no-files-found: error
           retention-days: 30
