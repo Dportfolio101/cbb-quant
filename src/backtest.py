@@ -18,7 +18,7 @@ def build_game_table(team_games):
             if h.team_id!=a.opponent_id or a.team_id!=h.opponent_id: continue
         neutral=h.get("neutral_site",pd.NA)
         if pd.isna(neutral): continue
-        rows.append({"game_id":game_id,"date":min(h.date,a.date),"home":str(h.team),"away":str(a.team),
+        rows.append({"game_id":game_id,"date":pd.Timestamp(min(h.date,a.date)).normalize(),"home":str(h.team),"away":str(a.team),
                      "home_points":float(h.points),"away_points":float(a.points),"neutral":bool(neutral)})
     return pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
 
