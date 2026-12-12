@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "scripts/run_backtest.py"
       - "scripts/run_team_hca_experiment.py"
+      - "scripts/run_margin_shape_experiment.py"
       - "scripts/run_market_blend_experiment.py"
       - "requirements.txt"
       - "README.md"
@@ -18,6 +19,8 @@ on:
       - "src/**"
       - "scripts/run_backtest.py"
       - "scripts/run_team_hca_experiment.py"
+      - "scripts/run_margin_shape_experiment.py"
+      - "tests/**"
       - "requirements.txt"
       - "README.md"
   workflow_dispatch:
@@ -75,6 +78,8 @@ jobs:
         run: python scripts/run_backtest.py
       - name: Evaluate prequential team-specific HCA experiment
         run: python scripts/run_team_hca_experiment.py
+      - name: Evaluate prequential margin-shape experiment
+        run: python scripts/run_margin_shape_experiment.py
       - name: Download public historical sportsbook quotes
         run: python scripts/fetch_public_odds_archive.py
       - name: Benchmark forecasts against latest pregame market quotes
@@ -85,6 +90,12 @@ jobs:
           --archive data/raw/market/public_ncaam_odds.csv
           --forecasts data/processed/team_hca_adjusted_forecasts.csv
           --output-dir data/processed/team_hca_market
+      - name: Benchmark margin-shape experiment against the same market sample
+        run: >-
+          python scripts/run_market_backtest.py
+          --archive data/raw/market/public_ncaam_odds.csv
+          --forecasts data/processed/margin_shape_adjusted_forecasts.csv
+          --output-dir data/processed/margin_shape_market
       - name: Evaluate expanding-season market blend (strictly prior-season weights)
         run: python scripts/run_market_blend_experiment.py
       - name: Upload backtest report (exclude source market rows)
@@ -98,6 +109,8 @@ jobs:
             !data/processed/market_matched_forecasts.csv
             !data/processed/team_hca_market/timestamped_market_quotes.parquet
             !data/processed/team_hca_market/market_matched_forecasts.csv
+            !data/processed/margin_shape_market/timestamped_market_quotes.parquet
+            !data/processed/margin_shape_market/market_matched_forecasts.csv
             !data/processed/market_blend/market_blend_out_of_sample.csv
           if-no-files-found: warn
           retention-days: 30
