@@ -232,6 +232,7 @@ def test_schedule_venue_metadata_overrides_box_score_and_parses_flags():
 def test_backtest_audits_missing_neutral_site_flags_instead_of_assuming_home():
     games=sample_games()
     missing_id=games.game_id.iloc[0]
+    games["neutral_site"] = games["neutral_site"].astype("boolean")
     games.loc[games.game_id==missing_id,"neutral_site"]=pd.NA
     table,audit=build_game_table(games,return_audit=True)
     assert len(table)==3
