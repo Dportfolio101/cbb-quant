@@ -43,11 +43,9 @@ jobs:
           from src.data import download_seasons
           downloaded, missing = download_seasons(start_year=int(os.environ["START_YEAR"]), end_year=2027)
           print(f"Downloaded files: {len(downloaded)}")
-          print("
-".join(downloaded))
+          print("\\n".join(downloaded))
           print(f"Unavailable release assets: {len(missing)}")
-          print("
-".join(missing))
+          print("\\n".join(missing))
           if not any(name.startswith("team_box_") for name in downloaded):
               from pathlib import Path
               existing = list(Path("data/raw").glob("team_box_*.parquet"))
