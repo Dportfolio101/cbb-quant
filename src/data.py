@@ -137,6 +137,28 @@ def load_schedules(data_dir=RAW_DIR):
     data["neutral_site"] = data["neutral_site"].astype("boolean")
     return data, errors
 
+def _parse_boolean_series(values):
+    """Normalize ESPN boolean-like venue flags without guessing unknown values."""
+    def parse(value):
+        if pd.isna(value):
+            return pd.NA
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
+        if isinstance(value, (int, float, np.integer, np.floating)):
+            if value == 1:
+                return True
+            if value == 0:
+                return False
+            return pd.NA
+        token = str(value).strip().lower()
+        if token in {"true", "t", "yes", "y", "1", "neutral"}:
+            return True
+        if token in {"false", "f", "no", "n", "0", "non-neutral", "nonneutral"}:
+            return False
+        return pd.NA
+    return pd.Series(pd.array([parse(v) for v in values], dtype="boolean"), index=values.index)
+
+
 def prepare_games(frame, schedules=None):
     if frame.empty:
         return frame.copy()
@@ -154,11 +176,15 @@ def prepare_games(frame, schedules=None):
         data["is_home"] = False
         data["is_away"] = False
     if schedules is not None and not schedules.empty and "game_id" in data:
-        data = data.merge(schedules, on="game_id", how="left", suffixes=("", "_schedule"))
-    elif "neutral_site" not in data:
-        data["neutral_site"] = pd.NA
-    if "neutral_site" in data:
-        data["neutral_site"] = data["neutral_site"].astype("boolean")
+        # Schedule metadata is authoritative; discard any conflicting box-score flag.
+        data = data.drop(columns=["neutral_site"], errors="ignore")
+        venue = schedules[["game_id", "neutral_site"]].drop_duplicates("game_id", keep="last").copy()
+        venue["neutral_site"] = _parse_boolean_series(venue["neutral_site"])
+        data = data.merge(venue, on="game_id", how="left", validate="many_to_one")
+    elif "neutral_site" in data:
+        data["neutral_site"] = _parse_boolean_series(data["neutral_site"])
+    else:
+        data["neutral_site"] = pd.Series(pd.array([pd.NA] * len(data), dtype="boolean"), index=data.index)
     return data
 
  
