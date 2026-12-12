@@ -79,7 +79,8 @@ def download_seasons(start_year=2005, end_year=None, data_dir=RAW_DIR):
                 continue
             url = by_year.get(year)
             if not url:
-                missing.append(f"{kind}:{year}")
+                if kind != "standings":
+                    missing.append(f"{kind}:{year}")
                 continue
             result = session.get(url, timeout=180)
             result.raise_for_status()
