@@ -79,7 +79,7 @@ jobs:
         run: python scripts/run_d1_diagnostic.py
       - name: Compare global and team-specific HCA on Division I games
         run: python scripts/run_hca_experiment.py
-      - name: Test HCA shrinkage, recency, and venue-neutralized ratings
+      - name: Test team- and venue-specific HCA shrinkage, recency, and confounding
         env:
           HCA_SENSITIVITY_MAX_GAMES: "6000"
         run: python scripts/run_hca_sensitivity.py
