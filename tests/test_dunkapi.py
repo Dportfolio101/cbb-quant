@@ -65,3 +65,19 @@ def test_normalize_drops_incomplete_games_and_lines():
 def test_normalize_requires_games_array():
     with pytest.raises(ValueError, match="games"):
         normalize_dunkapi_payload({"data": {}})
+
+
+
+def test_dunkapi_csv_schema_flows_through_existing_market_importer():
+    from src.market_backtest import load_sportsdatahq_closes, prepare_market_closes
+
+    games, odds = normalize_dunkapi_payload(sample_payload())
+    closes = load_sportsdatahq_closes(games, odds)
+    market = prepare_market_closes(closes)
+
+    assert len(closes) == 2
+    assert len(market) == 1
+    assert market.loc[0, "provider_count"] == 2
+    assert market.loc[0, "home_spread"] == pytest.approx(1.25)
+    assert market.loc[0, "total"] == pytest.approx(157.0)
+    assert market.loc[0, "captured_at"] == pd.Timestamp("2026-12-04T23:31:00Z")
