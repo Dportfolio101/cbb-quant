@@ -37,3 +37,16 @@ GitHub Actions compiles the Python source and runs pytest on pushes and pull req
 ## Historical backtest automation
 
 GitHub Actions can run a reproducible chronological backtest on downloaded ESPN data. A push touching model code, the backtest runner, dependencies, or this README triggers the workflow. The default run downloads seasons from 2022 onward and evaluates the latest 12,000 eligible games. The run uploads forecast-level CSVs and JSON metrics as a 30-day workflow artifact. You can also start it manually from **Actions → Historical walk-forward backtest → Run workflow**, choosing a start season and game limit. This workflow downloads data only to the temporary runner; raw datasets are not committed to the repository.
+
+
+## Deploy the dashboard (Streamlit Community Cloud)
+
+1. Push this repository to GitHub (the dashboard source is `streamlit_app.py`).
+2. Open [Streamlit Community Cloud](https://share.streamlit.io/), sign in with GitHub, and choose **Create app**.
+3. Select repository `Dportfolio101/cbb-quant.`, branch `main`, and main file path `streamlit_app.py`.
+4. Deploy. On its first launch, the app automatically downloads recent public data from the 2022 season onward. The first startup can take a few minutes.
+5. The sidebar can download additional historical seasons later.
+
+The repository includes `.streamlit/config.toml` and the Python dependencies required for deployment. No API key or paid data subscription is required for the current public-data workflow. Streamlit Community Cloud deployment itself requires the repository owner to authorize the app from their Streamlit account; a GitHub commit alone cannot publish it.
+
+**Operational note:** Streamlit Community Cloud instances have ephemeral local storage. The app re-downloads its recent source data when a fresh instance starts. Do not use the current dashboard's provisional win probabilities as betting prices; the model remains in validation.
