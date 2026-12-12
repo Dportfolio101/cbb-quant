@@ -1,7 +1,7 @@
 """Leakage-safe, expanding-window probability calibration diagnostics."""
 import numpy as np
 
-def rolling_margin_sd(residuals, prior_sd=11.5, prior_strength=200.0,
+def rolling_margin_sd(residuals, weights=None, prior_sd=11.5, prior_strength=200.0,
                       min_sd=6.0, max_sd=20.0):
     """Estimate forecast-error scale from strictly prior residuals.
 
