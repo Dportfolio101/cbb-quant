@@ -134,7 +134,7 @@ def load_schedules(data_dir=RAW_DIR):
     if not frames:
         return pd.DataFrame(columns=["game_id", "neutral_site"]), errors
     data = pd.concat(frames, ignore_index=True).drop_duplicates("game_id", keep="last")
-    data["neutral_site"] = data["neutral_site"].astype("boolean")
+    data["neutral_site"] = _parse_boolean_series(data["neutral_site"])
     return data, errors
 
 def _parse_boolean_series(values):
