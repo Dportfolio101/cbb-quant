@@ -22,5 +22,13 @@ The current implementation is an interpretable baseline: box-score possession es
 
 **This is not yet a validated betting model.** Win probabilities use an uncalibrated fixed margin standard deviation. Injuries, player availability, roster continuity, rest/travel, market odds, closing-line value, and betting ROI are not modeled. The EV calculator is arithmetic only and depends on the probability entered. The Backtesting tab accepts a canonical closing-lines CSV and compares model forecasts with median market spread, total, and de-vigged moneyline benchmarks. Closing-line comparison alone is not CLV or ROI; price-aware bet simulation and timestamped bet/close data are still required.
 
+## Résumé and conference context
+
+The dashboard includes ESPN conference standings, within-conference team rankings, and conference power rankings aggregated from the model's opponent-adjusted net ratings. These are separate views: conference standings describe results, while conference power rankings describe estimated team strength.
+
+The WAB display is a **CBB Quant estimate**, not the official NCAA WAB. It compares actual wins with the expected wins of a hypothetical bubble team facing the same opponents at the same venue, using this model's 45th-ranked team-strength profile as a proxy. Official NCAA men's WAB uses NET rank No. 45 as its bubble reference. The NCAA describes WAB as a résumé metric, not a predictive efficiency metric. It is therefore displayed separately and is not fed into score projections.
+
+Home-court advantage is estimated from prior completed non-neutral games, with shrinkage toward a 3-point prior. The four-factor regression experiment is disabled in the default projection after it underperformed the baseline in a paired recent-sample backtest.
+
 ## Tests
 GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
