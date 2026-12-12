@@ -38,39 +38,40 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
         history=team_games.loc[team_games.date<date]
         baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
-        if past_residuals:
-            residual_frame=pd.DataFrame(past_residuals,columns=["date","residual"])
-            age=(date-residual_frame.date).dt.total_seconds()/86400
-            weights=np.power(.5,np.maximum(age,0)/45.0)
-            raw_offset=float(np.average(residual_frame.residual,weights=weights))
-            effective_n=float(weights.sum()**2/(weights**2).sum())
-            calibration_offset=raw_offset*effective_n/(effective_n+100.0)
-            residual_sd=float(np.sqrt(np.average((residual_frame.residual-raw_offset)**2,weights=weights)))
-            calibrated_sd=max(12.0,residual_sd) if effective_n>=30 else 17.5
-        else:
-            calibration_offset=0.0
-            calibrated_sd=17.5
+        calibration_by_site={}
+        for neutral_flag in (False,True):
+            prior=[item for item in past_residuals if item[2] is neutral_flag]
+            if prior:
+                residual_frame=pd.DataFrame(prior,columns=["date","residual","neutral"])
+                age=(date-residual_frame.date).dt.total_seconds()/86400
+                weights=np.power(.5,np.maximum(age,0)/45.0)
+                raw_offset=float(np.average(residual_frame.residual,weights=weights))
+                effective_n=float(weights.sum()**2/(weights**2).sum())
+                offset=raw_offset*effective_n/(effective_n+100.0)
+            else:
+                offset=0.0
+            calibration_by_site[neutral_flag]=offset
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
             try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
             baseline_margin=0.0 if game.neutral else 3.0
+            calibration_offset=calibration_by_site[bool(game.neutral)]
             calibrated_margin=pred["home_margin"]+calibration_offset
-            calibrated_prob=.5*(1+math.erf(calibrated_margin/(calibrated_sd*np.sqrt(2))))
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
-              "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"calibrated_home_win_prob":calibrated_prob,"calibrated_margin_sd":calibrated_sd,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
+              "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,
               "home_win_prob":pred["home_win_prob"],"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
-            past_residuals.append((date,margin-pred["home_margin"]))
+            past_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
     result=pd.DataFrame(forecasts)
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
     bme=result.baseline_margin_error.to_numpy(); bte=result.baseline_total_error.to_numpy()
-    p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); pc=result.calibrated_home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
+    p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
     spread_mae=float(abs(me).mean()); baseline_spread_mae=float(abs(bme).mean())
     total_mae=float(abs(te).mean()); baseline_total_mae=float(abs(bte).mean())
     metrics={"games":int(len(result)),"date_start":str(result.date.min().date()),"date_end":str(result.date.max().date()),
@@ -80,9 +81,6 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
       "total_mae_improvement_pct":float(100*(baseline_total_mae-total_mae)/baseline_total_mae) if baseline_total_mae else None,
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
       "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),
-      "calibrated_home_win_brier":float(((pc-y)**2).mean()),
-      "calibrated_home_win_log_loss":float(-np.mean(y*np.log(pc)+(1-y)*np.log(1-pc))),
-      "calibrated_home_win_accuracy":float(((pc>=.5)==y).mean()),
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge."}
