@@ -23,7 +23,7 @@ def build_game_table(team_games):
                      "home_points":float(h.points),"away_points":float(a.points),"neutral":bool(neutral)})
     return pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=True):
     table=build_game_table(team_games)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too."}
     if max_games: table=table.tail(int(max_games)).copy()
@@ -54,7 +54,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
         day_residuals=[]
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
-            try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral)
+            try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
             baseline_margin=0.0 if game.neutral else 3.0
