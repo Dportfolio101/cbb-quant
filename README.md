@@ -53,4 +53,25 @@ The market backtest supports the SportsDataHQ men's Division I college-basketbal
 
 Outputs are written to `data/processed/market_comparison_metrics.json`, `market_matched_forecasts.csv`, and `timestamped_market_closes.parquet`. The spread convention is the home team's handicap. Coverage and timestamp completeness must be audited before treating the matched sample as representative. A close-line benchmark does not by itself establish ROI or CLV; those require timestamped prices at the model's actual bet time, realistic limits, and vig-aware execution assumptions.
 
+## Free historical sportsbook odds (DunkAPI)
+
+The repository includes a DunkAPI collector for men's Division I closing odds. The free tier provides 500 monthly credits; daily slate queries cost 10 credits, so the collector defaults to at most 50 daily requests per run/monthly budget. It does not attempt to download the entire historical archive or exceed the free allowance.
+
+1. Create a free key at https://dunkapi.com/data/college-basketball-odds-history.
+2. Set `DUNKAPI_API_KEY` in your shell (or as a GitHub Actions secret if you later automate this job). Never commit the key.
+3. Use an ESPN schedule CSV/Parquet already downloaded by the app to select dates with games:
+   ```bash
+   export DUNKAPI_API_KEY="your-key"
+   python scripts/fetch_dunkapi_odds.py --dates-file data/raw/schedules.parquet
+   ```
+   Or supply `--start-date YYYY-MM-DD --end-date YYYY-MM-DD`. The default cap is 50 daily calls (500 credits); reduce it with `--max-days` or `--credit-budget` if other API usage has consumed credits. Cached dates are reused without another API call.
+4. The script writes `data/raw/market/dunkapi/games.csv`, `game_odds.csv`, and raw daily JSON. These files are ignored by Git.
+5. Run the existing market comparison:
+   ```bash
+   python scripts/run_market_backtest.py --games data/raw/market/dunkapi/games.csv --odds data/raw/market/dunkapi/game_odds.csv
+   ```
+
+The API response's per-book closing spread, total and moneyline are normalized to the existing importer schema. The returned `captured_at` is retained when present; rows without a timestamp will not qualify for the timestamped-close comparison. Daily close data is a market benchmark, not proof of positive ROI or CLV. The free API is a limited sampling path, not a free full-season bulk archive. Attribute the data source to [DunkAPI](https://dunkapi.com/data/college-basketball-odds-history).
+
+
 Data source: [SportsDataHQ College Basketball Odds History](https://sportsdatahq.com/datasets/college-basketball-odds-history-dataset). The source describes its data as pregame-only, captured before tip-off, with UTC capture times. Review its current licence before use.
