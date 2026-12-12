@@ -205,8 +205,8 @@ def prepare_conference_standings(raw):
         wide["conference_wins"] = pd.to_numeric(wide["conference_wins"], errors="coerce")
         wide["conference_losses"] = pd.to_numeric(wide["conference_losses"], errors="coerce")
         wide["conference_win_pct"] = wide.conference_wins / (wide.conference_wins + wide.conference_losses).replace(0, np.nan)
-        wide = wide.sort_values(["group_name", "conference_win_pct", "wins"], ascending=[True, False, False])
-        wide["conference_rank"] = wide.groupby("group_name").cumcount() + 1
+        wide = wide.sort_values(["season", "group_name", "conference_win_pct", "wins"], ascending=[True, True, False, False])
+        wide["conference_rank"] = wide.groupby(["season", "group_name"]).cumcount() + 1
     else:
-        wide["conference_rank"] = wide.groupby("group_name")["wins"].rank(method="min", ascending=False)
+        wide["conference_rank"] = wide.groupby(["season", "group_name"])["wins"].rank(method="min", ascending=False)
     return wide
