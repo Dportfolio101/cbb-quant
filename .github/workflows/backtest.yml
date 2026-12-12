@@ -84,6 +84,8 @@ jobs:
           --archive data/raw/market/public_ncaam_odds.csv
           --forecasts data/processed/team_hca_adjusted_forecasts.csv
           --output-dir data/processed/team_hca_market
+      - name: Evaluate expanding-season market blend (strictly prior-season weights)
+        run: python scripts/run_market_blend_experiment.py
       - name: Upload backtest report (exclude source market rows)
         if: always()
         uses: actions/upload-artifact@v4
@@ -95,5 +97,6 @@ jobs:
             !data/processed/market_matched_forecasts.csv
             !data/processed/team_hca_market/timestamped_market_quotes.parquet
             !data/processed/team_hca_market/market_matched_forecasts.csv
+            !data/processed/market_blend/market_blend_out_of_sample.csv
           if-no-files-found: warn
           retention-days: 30
