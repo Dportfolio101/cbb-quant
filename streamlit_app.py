@@ -1,6 +1,7 @@
+from pathlib import Path
 import pandas as pd
 import streamlit as st
-from src.data import load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons
+from src.data import RAW_DIR,load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons
 from src.model import ratings_as_of,predict_matchup,estimate_home_court_points
 from src.resume import estimate_wab,project_end_season_wab,conference_power_ratings
 from src.backtest import walk_forward_backtest,build_game_table
@@ -12,8 +13,8 @@ st.title("🏀 CBB Quant")
 st.caption("NCAA men's basketball projections and quantitative betting research")
 with st.sidebar:
     st.header("Model settings")
-    st.caption("Raw data is local and excluded from Git.")
-    start=st.selectbox("First season to download",list(range(2005,2027)),index=0)
+    st.caption("Raw data is downloaded from SportsDataverse and stored in this app instance; it is not committed to Git.")
+    start=st.selectbox("First season to download",list(range(2015,2027)),index=7,help="2022 onward is the recommended fast-start range. Older seasons take longer to download.")
     if st.button("Download / update historical data",type="primary",use_container_width=True):
         with st.spinner("Downloading team box scores and schedules..."):
             try:
@@ -23,6 +24,25 @@ with st.sidebar:
                 st.cache_data.clear(); st.rerun()
             except Exception as exc: st.error(f"Download failed: {exc}")
 
+def initialize_data_if_needed():
+    """Bootstrap a fresh cloud/local install with recent seasons instead of a blank dashboard."""
+    team_files = list(RAW_DIR.glob("team_box_*.parquet"))
+    if team_files:
+        return
+    st.info("First-time setup: downloading recent public CBB data (2022 onward). This can take a few minutes.")
+    progress = st.progress(0, text="Connecting to the public data source...")
+    try:
+        progress.progress(15, text="Downloading team box scores, schedules, and standings...")
+        downloaded, missing = download_seasons(start_year=2022)
+        progress.progress(100, text="Download complete.")
+        if missing:
+            st.warning("Some optional/source seasons were unavailable: " + ", ".join(map(str, missing)))
+        st.success(f"Initialized dashboard with {len(downloaded)} data files.")
+    except Exception as exc:
+        st.error(f"Initial data download failed: {exc}")
+        st.info("You can retry using **Download / update historical data** in the sidebar.")
+        st.stop()
+
 @st.cache_data(show_spinner="Loading local season files...")
 def load_data():
     raw,errors=load_team_games(); schedules,schedule_errors=load_schedules(); standings,standing_errors=load_standings(); future_schedule,future_errors=load_schedule_games()
@@ -31,12 +51,13 @@ def load_data():
         conference=conference[conference.season==conference.season.max()]
     return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors+future_errors,conference,future_schedule
 
+initialize_data_if_needed()
 games,raw,errors,conference_standings,future_schedule=load_data()
 if errors:
     with st.expander("Data warnings"):
         for item in errors: st.write(item)
 if games.empty:
-    st.warning("No team box-score data found. Download historical data from the sidebar.")
+    st.warning("No team box-score data found. Use Download / update historical data in the sidebar to retry initialization.")
     st.markdown("Source: [SportsDataverse / hoopR](https://github.com/sportsdataverse/hoopR-mbb-data).")
     st.stop()
 required={"date","team","opponent","points","opp_points","poss_est"}
