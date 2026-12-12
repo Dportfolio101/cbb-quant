@@ -1,8 +1,8 @@
 import pandas as pd
 import streamlit as st
-from src.data import load_team_games,load_schedules,load_standings,prepare_games,prepare_conference_standings,download_seasons
+from src.data import load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons
 from src.model import ratings_as_of,predict_matchup,estimate_home_court_points
-from src.resume import estimate_wab,conference_power_ratings
+from src.resume import estimate_wab,project_end_season_wab,conference_power_ratings
 from src.backtest import walk_forward_backtest
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
@@ -25,13 +25,13 @@ with st.sidebar:
 
 @st.cache_data(show_spinner="Loading local season files...")
 def load_data():
-    raw,errors=load_team_games(); schedules,schedule_errors=load_schedules(); standings,standing_errors=load_standings()
+    raw,errors=load_team_games(); schedules,schedule_errors=load_schedules(); standings,standing_errors=load_standings(); future_schedule,future_errors=load_schedule_games()
     conference=prepare_conference_standings(standings)
     if not conference.empty and "season" in conference:
         conference=conference[conference.season==conference.season.max()]
-    return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors,conference
+    return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors+future_errors,conference,future_schedule
 
-games,raw,errors,conference_standings=load_data()
+games,raw,errors,conference_standings,future_schedule=load_data()
 if errors:
     with st.expander("Data warnings"):
         for item in errors: st.write(item)
@@ -74,10 +74,15 @@ with ratings_tab:
     else:
         view=r.sort_values("off_adj",ascending=False).copy()
         wab=estimate_wab(games,r,pd.Timestamp(through))
+        projected_wab=project_end_season_wab(games,future_schedule,r,pd.Timestamp(through))
         if not wab.empty:
             st.subheader("Résumé context: estimated WAB")
             st.caption("CBB Quant estimate using its own 45th-ranked power rating as the bubble proxy. This is not official NCAA NET-based WAB.")
             st.dataframe(wab.round(2),use_container_width=True,hide_index=True)
+            if not projected_wab.empty:
+                st.subheader("Projected end-of-season WAB")
+                st.caption("Current actual results plus projected results over the remaining scheduled games; highly sensitive to team-strength and win-probability calibration.")
+                st.dataframe(projected_wab.round(2),use_container_width=True,hide_index=True)
         conf_power,team_conf=conference_power_ratings(r,conference_standings)
         if not conf_power.empty:
             st.subheader("Conference power rankings")
