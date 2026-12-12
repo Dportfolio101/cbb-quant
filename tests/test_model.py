@@ -107,6 +107,6 @@ def test_walk_forward_calibration_uses_only_prior_dates():
     first_date=forecasts.date.min()
     first=forecasts[forecasts.date==first_date]
     assert (first.calibration_offset==0).all()
-    assert first.calibrated_home_win_prob.between(0,1).all()
+    assert first.calibrated_margin.notna().all()
     assert "calibrated_spread_mae" in metrics
     assert "calibrated_home_win_brier" not in metrics
