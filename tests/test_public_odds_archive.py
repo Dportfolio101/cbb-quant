@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from src.public_odds_archive import load_public_odds_archive
+from src.public_odds_archive import load_public_odds_archive, load_public_team_aliases
 from src.market_backtest import prepare_market_closes
 
 
@@ -9,6 +9,7 @@ def archive_rows():
     return pd.DataFrame([
         {
             "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
+            "home_team": "Alpha University Eagles", "away_team": "Beta College Bears",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_a", "bookmaker_title": "Book A",
             "spread": -2.5, "total": 145.5, "timestamp": "2025-11-01T18:40:00Z",
@@ -69,3 +70,48 @@ def test_public_archive_requires_timestamp_and_spread_total_schema():
     rows = archive_rows().drop(columns=["timestamp"])
     with pytest.raises(ValueError, match="timestamp"):
         load_public_odds_archive(rows)
+
+
+
+def test_public_team_crosswalk_maps_espn_display_names_to_market_canonical():
+    archive = pd.DataFrame([
+        {
+            "home_team": "Alpha University Eagles",
+            "away_team": "Beta College Bears",
+            "home_team_canonical": "Alpha",
+            "away_team_canonical": "Beta",
+        }
+    ])
+    source_aliases = {
+        "alpha university eagles": "Alpha University",
+        "beta college bears": "Beta College",
+    }
+    aliases = load_public_team_aliases(archive, source_aliases)
+    assert aliases["alphauniversityeagles"] == "alpha"
+    assert aliases["betacollegebears"] == "beta"
+
+
+def test_market_comparison_uses_team_alias_crosswalk():
+    from src.market_backtest import compare_to_closing_market
+
+    market = load_public_odds_archive(archive_rows())
+    forecasts = pd.DataFrame([{
+        "date": pd.Timestamp("2025-11-01"),
+        "home": "Alpha University Eagles",
+        "away": "Beta College Bears",
+        "home_win": 1.0,
+        "home_win_prob": 0.60,
+        "pred_margin": 4.0,
+        "actual_margin": 5.0,
+        "pred_total": 150.0,
+        "actual_total": 148.0,
+    }])
+    aliases = {
+        "alphauniversityeagles": "alpha",
+        "betacollegebears": "beta",
+    }
+    matched, metrics = compare_to_closing_market(
+        forecasts, market, team_aliases=aliases
+    )
+    assert len(matched) == 1
+    assert metrics["matched_games"] == 1
