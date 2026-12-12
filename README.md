@@ -32,3 +32,8 @@ Home-court advantage is estimated from prior completed non-neutral games, with s
 
 ## Tests
 GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
+
+
+## Historical backtest automation
+
+GitHub Actions can run a reproducible chronological backtest on downloaded ESPN data. A push touching model code, the backtest runner, dependencies, or this README triggers the workflow. The default run downloads seasons from 2022 onward and evaluates the latest 3,000 eligible games. The run uploads forecast-level CSVs and JSON metrics as a 30-day workflow artifact. You can also start it manually from **Actions → Historical walk-forward backtest → Run workflow**, choosing a start season and game limit. This workflow downloads data only to the temporary runner; raw datasets are not committed to the repository.
