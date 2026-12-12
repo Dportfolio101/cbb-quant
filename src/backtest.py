@@ -2,7 +2,7 @@
 import math
 import numpy as np
 import pandas as pd
-from .model import ratings_as_of,predict_matchup,estimate_home_court_points,MARGIN_SD_PROVISIONAL
+from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_team_hca_from_residuals,MARGIN_SD_PROVISIONAL
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -49,12 +49,13 @@ def build_game_table(team_games,return_audit=False):
     table=pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
     return (table,audit) if return_audit else table
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,team_specific_hca=False):
     table,venue_audit=build_game_table(team_games,return_audit=True)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too.","venue_data_quality":venue_audit}
     if max_games: table=table.tail(int(max_games)).copy()
     forecasts=[]
     past_residuals=[]
+    past_home_residuals=[]
     date_groups=list(table.groupby("date",sort=True))
     for date_index,(date,slate) in enumerate(date_groups,1):
         if date_index==1 or date_index%10==0 or date_index==len(date_groups):
@@ -79,24 +80,46 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
                 offset=0.0
             calibration_by_site[neutral_flag]=offset
         day_residuals=[]
+        day_home_residuals=[]
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
-            try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
+            try:
+                neutral_pred=None
+                if team_specific_hca and not game.neutral:
+                    hca_detail=estimate_team_hca_from_residuals(past_home_residuals,game.home,date)
+                    game_hca=hca_detail["points"]
+                    neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,
+                                                 home_court_points=0.0,use_four_factors=use_four_factors)
+                else:
+                    hca_detail={"points": estimated_hca, "team_effective_games": 0.0,
+                                "global_effective_games": 0.0}
+                    game_hca=0.0 if game.neutral else estimated_hca
+                pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,
+                                     home_court_points=game_hca,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
-            baseline_margin=0.0 if game.neutral else estimated_hca
+            global_hca_detail = (estimate_team_hca_from_residuals(
+                past_home_residuals, "__GLOBAL__", date
+            ) if team_specific_hca else {"points": estimated_hca,
+                                         "team_effective_games": 0.0,
+                                         "global_effective_games": 0.0})
+            global_hca = float(global_hca_detail["points"])
+            baseline_margin=0.0 if game.neutral else global_hca
             calibration_offset=calibration_by_site[bool(game.neutral)]
             calibrated_margin=pred["home_margin"]+calibration_offset
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
-              "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
+              "baseline_margin":baseline_margin,"global_estimated_home_court":global_hca,"estimated_home_court":game_hca,"hca_team_effective_games":hca_detail["team_effective_games"],"hca_global_effective_games":hca_detail["global_effective_games"],"baseline_total":baseline_total,
               "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
+            if neutral_pred is not None:
+                day_home_residuals.append((date,game.home,margin-neutral_pred["home_margin"]))
         # Do not let an earlier tip on this calendar date calibrate a later tip on the same date.
         past_residuals.extend(day_residuals)
+        past_home_residuals.extend(day_home_residuals)
     result=pd.DataFrame(forecasts)
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
@@ -117,7 +140,9 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "venue_data_quality":venue_audit,
-      "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge."}
+      "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge.",
+      "team_specific_hca_enabled":bool(team_specific_hca),
+      "mean_estimated_home_court":float(result.loc[~result.neutral.astype(bool), "estimated_home_court"].mean()) if (~result.neutral.astype(bool)).any() else 0.0}
 
     def segment_summary(frame):
         if frame.empty:

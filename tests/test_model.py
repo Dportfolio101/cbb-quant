@@ -287,3 +287,40 @@ def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
     adjusted = _apply_venue_adjustment(games, 3.0)
     pd.testing.assert_series_equal(games["points"], adjusted["points"], check_dtype=False)
     pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"], check_dtype=False)
+
+
+def test_team_specific_hca_is_shrunk_and_distinguishes_venues():
+    from src.model import estimate_team_hca_from_residuals
+    history = []
+    for i in range(5):
+        history.append((pd.Timestamp("2025-10-01") + pd.Timedelta(days=i), "StrongVenue", 8.0))
+        history.append((pd.Timestamp("2025-10-01") + pd.Timedelta(days=i), "QuietVenue", -1.0))
+    strong = estimate_team_hca_from_residuals(history, "StrongVenue", "2025-11-01")
+    quiet = estimate_team_hca_from_residuals(history, "QuietVenue", "2025-11-01")
+    assert strong["points"] > quiet["points"]
+    assert strong["points"] < 8.0  # team estimate is shrunk toward national HCA
+    assert strong["team_effective_games"] == pytest.approx(5.0, abs=1e-3)
+
+
+def test_team_specific_hca_excludes_same_day_and_future_residuals():
+    from src.model import estimate_team_hca_from_residuals
+    history = [
+        (pd.Timestamp("2025-10-01"), "Alpha", 6.0),
+        (pd.Timestamp("2025-11-01"), "Alpha", 30.0),
+        (pd.Timestamp("2025-12-01"), "Alpha", 30.0),
+    ]
+    estimate = estimate_team_hca_from_residuals(history, "Alpha", "2025-11-01")
+    assert estimate["team_effective_games"] == pytest.approx(1.0)
+    assert estimate["points"] < 4.0
+
+
+def test_walk_forward_team_hca_mode_records_pregame_sample():
+    from src.backtest import walk_forward_backtest
+    forecasts, metrics = walk_forward_backtest(
+        sample_games(), min_team_games=1, max_games=None, team_specific_hca=True
+    )
+    assert metrics["team_specific_hca_enabled"] is True
+    assert "hca_team_effective_games" in forecasts
+    assert (forecasts.loc[forecasts.neutral, "estimated_home_court"] == 0).all()
+    non_neutral = forecasts.loc[~forecasts.neutral]
+    assert (non_neutral.baseline_margin == non_neutral.global_estimated_home_court).all()
