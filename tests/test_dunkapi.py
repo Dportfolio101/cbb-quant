@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from src.dunkapi import normalize_dunkapi_payload
+from src.dunkapi import API_URL, normalize_dunkapi_payload
 
 
 def sample_payload():
@@ -33,6 +33,10 @@ def sample_payload():
             }]
         }
     }
+
+
+def test_ncaam_client_uses_documented_college_route():
+    assert API_URL == "https://mcp.dunkapi.com/v1/ncaam/get_odds"
 
 
 def test_normalize_dunkapi_closing_rows_to_existing_import_schema():
@@ -67,7 +71,6 @@ def test_normalize_requires_games_array():
         normalize_dunkapi_payload({"data": {}})
 
 
-
 def test_dunkapi_csv_schema_flows_through_existing_market_importer():
     from src.market_backtest import load_sportsdatahq_closes, prepare_market_closes
 
@@ -81,3 +84,14 @@ def test_dunkapi_csv_schema_flows_through_existing_market_importer():
     assert market.loc[0, "home_spread"] == pytest.approx(1.25)
     assert market.loc[0, "total"] == pytest.approx(157.0)
     assert market.loc[0, "captured_at"] == pd.Timestamp("2026-12-04T23:31:00Z")
+
+
+def test_date_file_preserves_date_only_values_and_converts_timestamps_to_eastern(tmp_path):
+    from scripts.fetch_dunkapi_odds import _read_dates
+
+    source = tmp_path / "schedule.csv"
+    pd.DataFrame({
+        "date": ["2025-11-02", "2025-11-02T01:00:00Z", "2025-11-02T17:00:00Z"]
+    }).to_csv(source, index=False)
+
+    assert _read_dates(str(source)) == ["2025-11-01", "2025-11-02"]
