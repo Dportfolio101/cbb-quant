@@ -32,7 +32,7 @@ def _read_dates(path: str) -> list[str]:
     raw = frame[date_col].astype("string").str.strip()
     # Preserve date-only schedule values as calendar dates. Only timestamped
     # values are converted to DunkAPI's US-Eastern date convention.
-    date_only = raw.str.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", na=False)
+    date_only = raw.str.fullmatch(r"\d{4}-\d{2}-\d{2}", na=False)
     normalized = raw[date_only].copy()
     timed = pd.to_datetime(raw[~date_only], errors="coerce", utc=True).dropna()
     if not timed.empty:
