@@ -106,6 +106,29 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5):
     return result
 
 
+
+def estimate_home_court_points(team_games, as_of=None, prior_points=3.0, prior_games=200):
+    """Estimate home advantage from prior completed non-neutral games, shrunk to 3 points."""
+    if team_games.empty or "game_id" not in team_games:
+        return float(prior_points)
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    d = team_games.loc[team_games.date < cutoff].copy()
+    if "neutral_site" in d:
+        d = d[d.neutral_site.fillna(True) == False]
+    if not {"is_home", "is_away", "points", "game_id"}.issubset(d.columns):
+        return float(prior_points)
+    h = d[d.is_home == True][["game_id", "points"]].rename(columns={"points": "home_points"})
+    a = d[d.is_away == True][["game_id", "points"]].rename(columns={"points": "away_points"})
+    paired = h.merge(a, on="game_id", how="inner").dropna()
+    if paired.empty:
+        return float(prior_points)
+    paired = paired.tail(1500)
+    n = len(paired)
+    observed = float((paired.home_points - paired.away_points).mean())
+    estimate = (n * observed + prior_games * prior_points) / (n + prior_games)
+    return float(np.clip(estimate, 1.0, 5.0))
+
+
 def _four_factor_efficiencies(ratings, away, home):
     """Fit ridge regression on pregame team-games; return matchup-specific efficiencies."""
     feature_columns = [f for f in FACTOR_NAMES if f in ratings.columns]
@@ -151,7 +174,7 @@ def _four_factor_efficiencies(ratings, away, home):
 
 def predict_matchup(ratings, away, home, neutral=False,
                     home_court_points=HOME_COURT_POINTS,
-                    margin_sd=MARGIN_SD_PROVISIONAL, use_four_factors=True):
+                    margin_sd=MARGIN_SD_PROVISIONAL, use_four_factors=False):
     if ratings.empty:
         raise ValueError("No historical games available before prediction date.")
     if margin_sd <= 0:
