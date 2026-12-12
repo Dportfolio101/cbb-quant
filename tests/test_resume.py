@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -52,5 +53,5 @@ def test_wab_estimate_uses_actual_wins_minus_bubble_expected_wins():
     wab = estimate_wab(games, ratings, "2026-12-02")
     assert len(wab) == 50
     assert (wab.actual_wins == 1).all()
-    assert (wab.wab_estimate == pytest.approx(wab.actual_wins - wab.bubble_expected_wins)).all()
+    assert np.allclose(wab.wab_estimate, wab.actual_wins - wab.bubble_expected_wins)
     assert wab.wab_method.str.contains("not NCAA NET-based").all()
