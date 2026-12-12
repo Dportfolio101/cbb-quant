@@ -46,6 +46,9 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
     if venue_adjustment_points < 0:
         raise ValueError("venue_adjustment_points cannot be negative.")
     if venue_adjustment_points and {"neutral_site", "is_home", "is_away"}.issubset(d.columns):
+        # Half-point adjustments require floating-point score columns.
+        d["points"] = d["points"].astype(float)
+        d["opp_points"] = d["opp_points"].astype(float)
         known_venue = d.neutral_site.notna() & d.is_home.notna() & d.is_away.notna()
         non_neutral = known_venue & ~d.neutral_site.fillna(True).astype(bool)
         side = d.is_home.astype(bool).astype(float) - d.is_away.astype(bool).astype(float)
