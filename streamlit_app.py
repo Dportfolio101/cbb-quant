@@ -77,7 +77,7 @@ with ratings_tab:
         projected_wab=project_end_season_wab(games,future_schedule,r,pd.Timestamp(through))
         if not wab.empty:
             st.subheader("Résumé context: estimated WAB")
-            st.caption("CBB Quant estimate using its own 45th-ranked power rating as the bubble proxy. This is not official NCAA NET-based WAB.")
+            st.caption("CBB Quant estimate using its own 45th-ranked power rating as the bubble proxy. This is not official NCAA NET-based WAB. [Official NCAA WAB rankings](https://www.ncaa.com/rankings/basketball-men/d1/ncaa-mens-basketball-wab-ranking).")
             st.dataframe(wab.round(2),use_container_width=True,hide_index=True)
             if not projected_wab.empty:
                 st.subheader("Projected end-of-season WAB")
