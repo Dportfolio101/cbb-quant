@@ -192,7 +192,7 @@ def test_four_factor_layer_activates_with_sufficient_team_profiles():
                     "poss_est":68.0,"fga":fga_v,"fgm":fgm_v,"fg3m":fg3m_v,
                     "fta":fta_v,"orb":orb_v,"dreb":dreb_v,"tov":tov_v})
     ratings=ratings_as_of(pd.DataFrame(rows),"2025-11-10")
-    forecast=predict_matchup(ratings,teams[0],teams[1])
+    forecast=predict_matchup(ratings,teams[0],teams[1],use_four_factors=True)
     assert forecast["four_factor_model_used"] is True
     assert forecast["four_factor_blend"]==pytest.approx(0.25)
     assert forecast["away_four_factor_efficiency"] is not None
