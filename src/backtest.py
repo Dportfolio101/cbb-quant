@@ -59,6 +59,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     forecasts=[]
     past_residuals=[]
     past_home_residuals=[]
+    past_venue_residuals=[]
     date_groups=list(table.groupby("date",sort=True))
     for date_index,(date,slate) in enumerate(date_groups,1):
         if date_index==1 or date_index%10==0 or date_index==len(date_groups):
@@ -84,6 +85,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             calibration_by_site[neutral_flag]=offset
         day_residuals=[]
         day_home_residuals=[]
+        day_venue_residuals=[]
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
             try:
@@ -136,6 +138,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         # Do not let an earlier tip on this calendar date calibrate a later tip on the same date.
         past_residuals.extend(day_residuals)
         past_home_residuals.extend(day_home_residuals)
+        past_venue_residuals.extend(day_venue_residuals)
     result=pd.DataFrame(forecasts)
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
