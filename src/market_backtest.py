@@ -110,11 +110,10 @@ def prepare_market_closes(frame):
          "home":"first","away":"first"}
     if "captured_at" in d:
         agg.update({"captured_at":"max","capture_earliest_utc":"min"})
-    if "provider" in d:
-        agg["provider_count"]="provider"
     out=d.groupby(keys,as_index=False).agg(agg)
-    if "provider_count" in out:
-        out["provider_count"]=out.provider_count.nunique() if False else d.groupby(keys).provider.nunique().to_numpy()
+    if "provider" in d:
+        counts=d.groupby(keys,dropna=False).provider.nunique().rename("provider_count").reset_index()
+        out=out.merge(counts,on=keys,how="left",validate="one_to_one")
     return out
 
 
