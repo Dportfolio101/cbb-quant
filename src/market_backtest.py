@@ -113,6 +113,10 @@ def prepare_market_closes(frame):
          "home":"first","away":"first"}
     if "captured_at" in d:
         agg.update({"captured_at":"max","capture_earliest_utc":"min"})
+    if "snapshot_type" in d:
+        agg["snapshot_type"]="first"
+    if "market_source" in d:
+        agg["market_source"]="first"
     out=d.groupby(keys,as_index=False).agg(agg)
     if "provider" in d:
         counts=d.groupby(keys,dropna=False).provider.nunique().rename("provider_count").reset_index()
@@ -145,12 +149,19 @@ def compare_to_closing_market(forecasts, market_rows):
       "total_market_mae_vs_results":float(np.abs(merged.total-merged.actual_total).mean()),
       "model_home_win_brier":float(np.mean((p-y)**2)),
       "model_home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
-      "note":"Closing-line comparison is not ROI or CLV. Market close is a benchmark; bet-time prices and line movement are needed for CLV and price-aware ROI."
+      "note":"This is a market-line benchmark, not ROI or CLV. For public archives labelled latest_pregame, the selected quote is the latest available timestamp at or before tipoff and is not guaranteed to be the final sportsbook close. Price-aware ROI and CLV require bet-time prices, comparable close timestamps, and realistic execution assumptions."
     }
     if "captured_at" in merged:
+        result["market_timestamp_start_utc"]=str(merged.captured_at.min())
+        result["market_timestamp_end_utc"]=str(merged.captured_at.max())
+        # Backward-compatible names for the SportsDataHQ close importer.
         result["market_close_timestamp_start_utc"]=str(merged.captured_at.min())
         result["market_close_timestamp_end_utc"]=str(merged.captured_at.max())
         result["timestamped_games"]=int(merged.captured_at.notna().sum())
+    if "snapshot_type" in merged:
+        result["market_snapshot_type"]=str(merged.snapshot_type.iloc[0])
+    if "market_source" in merged:
+        result["market_source"]=str(merged.market_source.iloc[0])
     if "provider_count" in merged:
         result["mean_books_per_game"]=float(merged.provider_count.mean())
     if "calibrated_home_win_prob" in merged:
