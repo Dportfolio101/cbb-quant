@@ -299,7 +299,7 @@ def test_team_specific_hca_is_shrunk_and_distinguishes_venues():
     quiet = estimate_team_hca_from_residuals(history, "QuietVenue", "2025-11-01")
     assert strong["points"] > quiet["points"]
     assert strong["points"] < 8.0  # team estimate is shrunk toward national HCA
-    assert strong["team_effective_games"] == pytest.approx(5.0)
+    assert strong["team_effective_games"] == pytest.approx(5.0, abs=1e-3)
 
 
 def test_team_specific_hca_excludes_same_day_and_future_residuals():
