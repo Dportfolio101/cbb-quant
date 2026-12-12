@@ -310,3 +310,25 @@ def test_backtest_requires_venue_flag_on_both_sides_of_paired_game():
     assert len(table) == 3
     assert audit["missing_venue_flag_games"] == 1
     assert audit["venue_flag_mismatch_games"] == 0
+
+
+def test_rolling_margin_sd_shrinks_to_prior_and_uses_only_supplied_history():
+    from src.calibration import rolling_margin_sd
+    assert rolling_margin_sd([], prior_sd=11.5) == pytest.approx(11.5)
+    small = rolling_margin_sd([0.0], prior_sd=11.5, prior_strength=200)
+    assert small < 11.5
+    large = rolling_margin_sd([25.0] * 1000, prior_sd=11.5, prior_strength=200)
+    assert large > 11.5
+    assert 6.0 <= large <= 20.0
+
+
+def test_rolling_sd_probability_is_separate_and_reported():
+    from src.backtest import walk_forward_backtest
+    forecasts, metrics = walk_forward_backtest(sample_games(), min_team_games=1, max_games=None)
+    assert "rolling_sd_home_win_prob" in forecasts
+    assert forecasts.rolling_sd_home_win_prob.between(0, 1).all()
+    assert "rolling_sd_home_win_brier" in metrics
+    assert "rolling_sd_home_win_log_loss" in metrics
+    first_date = forecasts.date.min()
+    first = forecasts[forecasts.date == first_date]
+    assert first.rolling_sd.eq(11.5).all()
