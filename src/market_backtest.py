@@ -66,6 +66,10 @@ def compare_to_closing_market(forecasts, market_rows):
       "model_home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "note":"Closing-line comparison is not ROI or CLV. Moneyline benchmark is reported only where both sides' prices are present."
     }
+    if "calibrated_home_win_prob" in merged:
+        cp=np.clip(merged.calibrated_home_win_prob.to_numpy(dtype=float),1e-6,1-1e-6)
+        result["calibrated_model_home_win_brier"]=float(np.mean((cp-y)**2))
+        result["calibrated_model_home_win_log_loss"]=float(-np.mean(y*np.log(cp)+(1-y)*np.log(1-cp)))
     valid=merged.market_home_win_prob.notna()
     if valid.any():
         q=np.clip(merged.loc[valid,"market_home_win_prob"].to_numpy(dtype=float),1e-6,1-1e-6)
