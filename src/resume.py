@@ -116,7 +116,8 @@ def project_end_season_wab(team_games, future_schedule, ratings, as_of=None,
         current["projected_final_wab"] = current.wab_estimate
         current["remaining_games"] = 0
         return current
-    power = ratings.copy()
+    active_teams = set(current.team.astype(str)) | set(future.home_display_name.astype(str)) | set(future.away_display_name.astype(str))
+    power = ratings[ratings.team.astype(str).isin(active_teams)].copy()
     power["net_rating"] = power.off_adj - power.def_adj
     power = power.set_index("team")
     if len(power) < bubble_rank:
