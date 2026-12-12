@@ -34,6 +34,8 @@ def _paired_comparison(baseline, experiment):
     base["game_id"] = base.game_id.astype(str)
     test["game_id"] = test.game_id.astype(str)
     common = sorted(set(base.game_id) & set(test.game_id))
+    if not common:
+        return {"matched_games": 0, "error": "No common game IDs across paired forecasts."}
     base = base[base.game_id.isin(common)]
     test = test[test.game_id.isin(common)]
     base_metrics = _summary(base)
@@ -57,7 +59,7 @@ if games.empty:
     raise SystemExit("No team-box Parquet data found in data/raw.")
 
 max_games = int(os.environ.get("MAX_GAMES", "500"))
-experiment_max_games = int(os.environ.get("EXPERIMENT_MAX_GAMES", "5000"))
+experiment_max_games = min(int(os.environ.get("EXPERIMENT_MAX_GAMES", "5000")), max_games)
 min_team_games = int(os.environ.get("MIN_TEAM_GAMES", "3"))
 if max_games < 1 or experiment_max_games < 1:
     raise SystemExit("MAX_GAMES and EXPERIMENT_MAX_GAMES must be positive.")
