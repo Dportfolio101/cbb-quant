@@ -18,10 +18,18 @@ def estimate_wab(team_games, ratings, as_of=None, bubble_rank=45,
     if cutoff.tzinfo is not None:
         cutoff = cutoff.tz_convert(None)
     d = team_games.loc[team_games.date < cutoff].copy()
+    if "season" in d and not d.empty:
+        d = d[d.season == d.season.max()]
+    elif not d.empty:
+        season_year = d.date.dt.year + (d.date.dt.month >= 7).astype(int)
+        d = d[season_year == season_year.max()]
+    if "neutral_site" in d:
+        d = d[d.neutral_site.notna()]
     required = {"team", "opponent", "points", "opp_points", "date"}
     if not required.issubset(d.columns):
         return pd.DataFrame()
-    power = ratings.copy()
+    current_teams = set(d.team.astype(str)) | set(d.opponent.astype(str))
+    power = ratings[ratings.team.astype(str).isin(current_teams)].copy()
     power["net_rating"] = power.off_adj - power.def_adj
     power = power.sort_values("net_rating", ascending=False).reset_index(drop=True)
     if len(power) < bubble_rank:
