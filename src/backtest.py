@@ -4,28 +4,43 @@ import numpy as np
 import pandas as pd
 from .model import ratings_as_of,predict_matchup,estimate_home_court_points
 
-def build_game_table(team_games):
+def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
     missing=required-set(team_games.columns)
     if missing: raise ValueError("Backtest requires: "+", ".join(sorted(missing)))
     rows=[]
+    audit={"candidate_game_ids":int(team_games.game_id.nunique()),"paired_games":0,
+           "missing_venue_flag_games":0,"neutral_site_games":0,"non_neutral_games":0,
+           "invalid_home_away_pairs":0}
     data=team_games.dropna(subset=["game_id","date","team","opponent","points","opp_points","poss_est"])
     for game_id,g in data.groupby("game_id",sort=False):
         h,a=g[g.is_home],g[g.is_away]
-        if len(h)!=1 or len(a)!=1: continue
+        if len(h)!=1 or len(a)!=1:
+            audit["invalid_home_away_pairs"]+=1
+            continue
         h,a=h.iloc[0],a.iloc[0]
         if str(h.team)!=str(a.opponent) or str(a.team)!=str(h.opponent):
-            if "team_id" not in g or "opponent_id" not in g: continue
-            if h.team_id!=a.opponent_id or a.team_id!=h.opponent_id: continue
+            if "team_id" not in g or "opponent_id" not in g:
+                audit["invalid_home_away_pairs"]+=1
+                continue
+            if h.team_id!=a.opponent_id or a.team_id!=h.opponent_id:
+                audit["invalid_home_away_pairs"]+=1
+                continue
+        audit["paired_games"]+=1
         neutral=h.get("neutral_site",pd.NA)
-        if pd.isna(neutral): continue
+        if pd.isna(neutral):
+            audit["missing_venue_flag_games"]+=1
+            continue
+        neutral=bool(neutral)
+        audit["neutral_site_games" if neutral else "non_neutral_games"]+=1
         rows.append({"game_id":game_id,"date":pd.Timestamp(min(h.date,a.date)).normalize(),"home":str(h.team),"away":str(a.team),
-                     "home_points":float(h.points),"away_points":float(a.points),"neutral":bool(neutral)})
-    return pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
+                     "home_points":float(h.points),"away_points":float(a.points),"neutral":neutral})
+    table=pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
+    return (table,audit) if return_audit else table
 
 def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False):
-    table=build_game_table(team_games)
-    if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too."}
+    table,venue_audit=build_game_table(team_games,return_audit=True)
+    if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too.","venue_data_quality":venue_audit}
     if max_games: table=table.tail(int(max_games)).copy()
     forecasts=[]
     past_residuals=[]
@@ -87,6 +102,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
+      "venue_data_quality":venue_audit,
       "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge."}
 
     def segment_summary(frame):
