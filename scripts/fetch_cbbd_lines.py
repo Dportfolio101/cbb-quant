@@ -66,8 +66,8 @@ def main():
     parser.add_argument("--end-season", type=int, default=2027,
                         help="Last season-ending year (2027 means 2026-27).")
     parser.add_argument("--output-dir", default="data/raw/market/cbbd")
-    parser.add_argument("--spread-sign", choices=["home", "away"], default="home",
-                        help="Interpret API spread as home or away team handicap.")
+    parser.add_argument("--spread-sign", choices=["home", "away"], required=True,
+                        help="Required: interpret API spread as home or away handicap after checking a known game.")
     args = parser.parse_args()
 
     api_key = os.environ.get("CBBD_API_KEY", "").strip()
