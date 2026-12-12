@@ -8,32 +8,32 @@ from src.market_backtest import prepare_market_closes
 def archive_rows():
     return pd.DataFrame([
         {
-            "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
+            "event_id": "event-1", "commence_time": "2025-11-02T00:00:00Z", "game_date": "2025-11-01",
             "home_team": "Alpha University Eagles", "away_team": "Beta College Bears",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_a", "bookmaker_title": "Book A",
-            "spread": -2.5, "total": 145.5, "timestamp": "2025-11-01T18:40:00Z",
+            "spread": -2.5, "total": 145.5, "timestamp": "2025-11-01T23:40:00Z",
             "moneyline_home_price": -130, "moneyline_away_price": 110,
         },
         {
             "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_a", "bookmaker_title": "Book A",
-            "spread": -3.0, "total": 146.0, "timestamp": "2025-11-01T18:55:00Z",
+            "spread": -3.0, "total": 146.0, "timestamp": "2025-11-01T23:55:00Z",
             "moneyline_home_price": -135, "moneyline_away_price": 115,
         },
         {
             "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_a", "bookmaker_title": "Book A",
-            "spread": -4.0, "total": 147.0, "timestamp": "2025-11-01T19:05:00Z",
+            "spread": -4.0, "total": 147.0, "timestamp": "2025-11-02T00:05:00Z",
             "moneyline_home_price": -140, "moneyline_away_price": 120,
         },
         {
             "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_b", "bookmaker_title": "Book B",
-            "spread": -2.5, "total": 144.5, "timestamp": "2025-11-01T18:50:00Z",
+            "spread": -2.5, "total": 144.5, "timestamp": "2025-11-01T23:50:00Z",
             "moneyline_home_price": -125, "moneyline_away_price": 105,
         },
     ])
@@ -43,9 +43,10 @@ def test_public_archive_selects_latest_pregame_quote_per_book():
     rows = load_public_odds_archive(archive_rows())
     assert len(rows) == 2
     book_a = rows.set_index("provider").loc["Book A"]
+    assert book_a.date == pd.Timestamp("2025-11-01")
     assert book_a.home_spread == pytest.approx(-3.0)
     assert book_a.total == pytest.approx(146.0)
-    assert book_a.captured_at == pd.Timestamp("2025-11-01T18:55:00Z")
+    assert book_a.captured_at == pd.Timestamp("2025-11-01T23:55:00Z")
     assert set(rows.snapshot_type) == {"latest_pregame"}
 
 
