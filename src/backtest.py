@@ -98,7 +98,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
                                      home_court_points=game_hca,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
-            baseline_margin=0.0 if game.neutral else game_hca
+            baseline_margin=0.0 if game.neutral else estimated_hca
             calibration_offset=calibration_by_site[bool(game.neutral)]
             calibrated_margin=pred["home_margin"]+calibration_offset
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
