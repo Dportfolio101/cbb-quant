@@ -31,8 +31,9 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5):
         adj=d.raw_off-(d.opponent.map(deff).fillna(league_def).to_numpy()-league_def)
         num=(pd.Series(adj,index=d.index)*d.weight).groupby(d.team).sum(); den=d.groupby("team").weight.sum()
         no=(num+league_off*prior_games)/(den+prior_games)
-        adjd=d.raw_def-(d.team.map(off).fillna(league_off).to_numpy()-league_off)
-        numd=(pd.Series(adjd,index=d.index)*d.weight).groupby(d.opponent).sum(); dend=d.groupby("opponent").weight.sum()
+        # Defensive performance belongs to the team in the row; adjust for the opponent's offense.
+        adjd=d.raw_def-(d.opponent.map(off).fillna(league_off).to_numpy()-league_off)
+        numd=(pd.Series(adjd,index=d.index)*d.weight).groupby(d.team).sum(); dend=d.groupby("team").weight.sum()
         nd=(numd+league_def*prior_games)/(dend+prior_games)
         off=no.reindex(teams).fillna(league_off); deff=nd.reindex(teams).fillna(league_def)
     pn=(d.poss_est*d.weight).groupby(d.team).sum(); pdn=d.groupby("team").weight.sum()
