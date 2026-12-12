@@ -99,7 +99,10 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "spread_rmse":float((me**2).mean()**.5),"total_mae":total_mae,"baseline_total_mae":baseline_total_mae,
       "total_mae_improvement_pct":float(100*(baseline_total_mae-total_mae)/baseline_total_mae) if baseline_total_mae else None,
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
-      "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),\n      "calibrated_home_win_brier":float(((cp-y)**2).mean()),\n      "calibrated_home_win_log_loss":float(-np.mean(y*np.log(cp)+(1-y)*np.log(1-cp))),\n      "calibrated_home_win_accuracy":float(((cp>=.5)==y).mean()),
+      "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),
+      "calibrated_home_win_brier":float(((cp-y)**2).mean()),
+      "calibrated_home_win_log_loss":float(-np.mean(y*np.log(cp)+(1-y)*np.log(1-cp))),
+      "calibrated_home_win_accuracy":float(((cp>=.5)==y).mean()),
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "venue_data_quality":venue_audit,
@@ -121,7 +124,9 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             "total_mae":float(np.abs(tp).mean()),
             "actual_home_win_rate":float(outcomes.mean()),
             "mean_predicted_home_win_probability":float(probs.mean()),
-            "home_win_brier":float(np.mean((probs-outcomes)**2)),\n            "calibrated_mean_home_win_probability":float(frame.calibrated_home_win_prob.mean()),\n            "calibrated_home_win_brier":float(np.mean((frame.calibrated_home_win_prob.to_numpy(dtype=float)-outcomes)**2)),
+            "home_win_brier":float(np.mean((probs-outcomes)**2)),
+            "calibrated_mean_home_win_probability":float(frame.calibrated_home_win_prob.mean()),
+            "calibrated_home_win_brier":float(np.mean((frame.calibrated_home_win_prob.to_numpy(dtype=float)-outcomes)**2)),
         }
 
     metrics["diagnostics"] = {
