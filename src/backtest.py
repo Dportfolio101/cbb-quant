@@ -3,6 +3,7 @@ import math
 import numpy as np
 import pandas as pd
 from .model import ratings_as_of,predict_matchup,estimate_home_court_points,MARGIN_SD_PROVISIONAL
+from .calibration import rolling_margin_sd
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -82,6 +83,10 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             else:
                 offset=0.0
             calibration_by_site[neutral_flag]=offset
+            # Separate variance-only probability experiment; use only prior dates.
+            residual_values=[item[1] for item in prior]
+            rolling_sd_by_site = locals().get("rolling_sd_by_site", {})
+            rolling_sd_by_site[neutral_flag]=rolling_margin_sd(residual_values, prior_sd=MARGIN_SD_PROVISIONAL)
         day_residuals=[]
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
@@ -95,7 +100,9 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
-              "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
+              "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),
+              "rolling_sd":rolling_sd_by_site[bool(game.neutral)],
+              "rolling_sd_home_win_prob":0.5*(1+math.erf(pred["home_margin"]/(rolling_sd_by_site[bool(game.neutral)]*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
@@ -114,6 +121,8 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "spread_rmse":float((me**2).mean()**.5),"total_mae":total_mae,"baseline_total_mae":baseline_total_mae,
       "total_mae_improvement_pct":float(100*(baseline_total_mae-total_mae)/baseline_total_mae) if baseline_total_mae else None,
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
+      "rolling_sd_home_win_brier":float(((rp-y)**2).mean()),
+      "rolling_sd_home_win_log_loss":float(-np.mean(y*np.log(rp)+(1-y)*np.log(1-rp))),
       "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),
       "calibrated_home_win_brier":float(((cp-y)**2).mean()),
       "calibrated_home_win_log_loss":float(-np.mean(y*np.log(cp)+(1-y)*np.log(1-cp))),
@@ -142,6 +151,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             "home_win_brier":float(np.mean((probs-outcomes)**2)),
             "calibrated_mean_home_win_probability":float(frame.calibrated_home_win_prob.mean()),
             "calibrated_home_win_brier":float(np.mean((frame.calibrated_home_win_prob.to_numpy(dtype=float)-outcomes)**2)),
+            "rolling_sd_home_win_brier":float(np.mean((frame.rolling_sd_home_win_prob.to_numpy(dtype=float)-outcomes)**2)),
         }
 
     metrics["diagnostics"] = {
