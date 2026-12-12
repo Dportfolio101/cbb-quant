@@ -13,9 +13,9 @@ if games.empty: raise SystemExit("No team-box Parquet data found in data/raw.")
 max_games=int(os.environ.get("MAX_GAMES","500"))
 min_team_games=int(os.environ.get("MIN_TEAM_GAMES","3"))
 predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
-factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
+factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)\nvenue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0)
 baseline_metrics=dict(metrics)
-metrics["four_factor_comparison"]={
+metrics["venue_adjustment_experiment"]={\n    "baseline_unadjusted_ratings":baseline_metrics,\n    "neutralized_ratings_3pt_experiment":venue_adjusted_metrics,\n    "spread_mae_change":venue_adjusted_metrics.get("spread_mae",float("nan"))-metrics.get("spread_mae",float("nan")),\n    "total_mae_change":venue_adjusted_metrics.get("total_mae",float("nan"))-metrics.get("total_mae",float("nan")),\n    "win_brier_change":venue_adjusted_metrics.get("home_win_brier",float("nan"))-metrics.get("home_win_brier",float("nan")),\n}\nif not venue_adjusted_predictions.empty:\n    venue_adjusted_predictions.to_csv("data/processed/walk_forward_predictions_venue_adjusted_experiment.csv",index=False)\nmetrics["four_factor_comparison"]={
     "baseline_without_four_factors":baseline_metrics,
     "experimental_with_four_factors":factor_metrics,
     "spread_mae_change":factor_metrics.get("spread_mae",float("nan"))-metrics.get("spread_mae",float("nan")),
