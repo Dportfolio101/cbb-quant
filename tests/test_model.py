@@ -287,3 +287,87 @@ def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
     adjusted = _apply_venue_adjustment(games, 3.0)
     pd.testing.assert_series_equal(games["points"], adjusted["points"], check_dtype=False)
     pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"], check_dtype=False)
+
+
+
+def test_backtest_rejects_conflicting_neutral_flags_between_game_sides():
+    games = sample_games()
+    game_id = games.game_id.iloc[0]
+    games.loc[(games.game_id == game_id) & games.is_away, "neutral_site"] = True
+    table, audit = build_game_table(games, return_audit=True)
+    assert len(table) == 3
+    assert audit["paired_games"] == 4
+    assert audit["venue_flag_mismatch_games"] == 1
+    assert audit["missing_venue_flag_games"] == 0
+
+
+def test_backtest_requires_venue_flag_on_both_sides_of_paired_game():
+    games = sample_games()
+    game_id = games.game_id.iloc[0]
+    games["neutral_site"] = games["neutral_site"].astype("boolean")
+    games.loc[(games.game_id == game_id) & games.is_away, "neutral_site"] = pd.NA
+    table, audit = build_game_table(games, return_audit=True)
+    assert len(table) == 3
+    assert audit["missing_venue_flag_games"] == 1
+    assert audit["venue_flag_mismatch_games"] == 0
+
+
+def test_rolling_margin_sd_shrinks_to_prior_and_uses_only_supplied_history():
+    from src.calibration import rolling_margin_sd
+    assert rolling_margin_sd([], prior_sd=11.5) == pytest.approx(11.5)
+    small = rolling_margin_sd([0.0], prior_sd=11.5, prior_strength=200)
+    assert small < 11.5
+    large = rolling_margin_sd([25.0] * 1000, prior_sd=11.5, prior_strength=200)
+    assert large > 11.5
+    assert 6.0 <= large <= 20.0
+
+
+def test_rolling_sd_probability_is_separate_and_reported():
+    from src.backtest import walk_forward_backtest
+    forecasts, metrics = walk_forward_backtest(sample_games(), min_team_games=1, max_games=None)
+    assert "rolling_sd_home_win_prob" in forecasts
+    assert forecasts.rolling_sd_home_win_prob.between(0, 1).all()
+    assert "rolling_sd_home_win_brier" in metrics
+    assert "rolling_sd_home_win_log_loss" in metrics
+    first_date = forecasts.date.min()
+    first = forecasts[forecasts.date == first_date]
+    assert first.rolling_sd.eq(11.5).all()
+
+
+
+def test_sportsdatahq_closing_import_preserves_game_ids_and_timestamps():
+    from src.market_backtest import load_sportsdatahq_closes, prepare_market_closes
+    games=pd.DataFrame([{
+        "game_id":401,"date":"2026-12-01T00:00:00Z","home":"Alpha","away":"Beta"
+    }])
+    odds=pd.DataFrame([
+        {"game_id":401,"bookmaker":"Book A","snapshot_type":"closing",
+         "captured_at":"2026-12-01T00:15:00Z","spread_home":-3.5,"total":145.5,
+         "ml_home":-150,"ml_away":130},
+        {"game_id":401,"bookmaker":"Book B","snapshot_type":"closing",
+         "captured_at":"2026-12-01T00:18:00Z","spread_home":-3.0,"total":146.0,
+         "ml_home":-145,"ml_away":125},
+        {"game_id":401,"bookmaker":"Book A","snapshot_type":"snapshot",
+         "captured_at":"2026-11-30T20:00:00Z","spread_home":-2.5,"total":144.0,
+         "ml_home":-130,"ml_away":110},
+    ])
+    closes=load_sportsdatahq_closes(games,odds)
+    assert len(closes)==2
+    assert set(closes.snapshot_type if "snapshot_type" in closes else ["closing"])=={"closing"}
+    assert closes.captured_at.notna().all()
+    assert set(closes.game_id)=={"401"}
+    prepared=prepare_market_closes(closes)
+    assert len(prepared)==1
+    assert prepared.iloc[0].home_spread==pytest.approx(-3.25)
+    assert prepared.iloc[0].total==pytest.approx(145.75)
+    assert prepared.iloc[0].provider_count==2
+    assert prepared.iloc[0].captured_at==pd.Timestamp("2026-12-01T00:18:00Z")
+
+
+def test_sportsdatahq_import_rejects_missing_timestamped_closing_rows():
+    from src.market_backtest import load_sportsdatahq_closes
+    games=pd.DataFrame([{"game_id":1,"date":"2026-12-01","home":"A","away":"B"}])
+    odds=pd.DataFrame([{"game_id":1,"bookmaker":"Book","snapshot_type":"closing",
+        "captured_at":None,"spread_home":-2.5,"total":140}])
+    with pytest.raises(ValueError,match="No closing rows|No timestamped"):
+        load_sportsdatahq_closes(games,odds)
