@@ -154,6 +154,7 @@ def test_closing_market_import_and_comparison():
     matched,metrics=compare_to_closing_market(forecasts,market)
     assert len(matched)==1 and metrics["matched_games"]==1
     assert "market_home_win_brier" in metrics
+    assert "calibrated_model_home_win_brier" in metrics
 
 def test_market_import_rejects_ambiguous_spread_schema():
     from src.market_backtest import prepare_market_closes
