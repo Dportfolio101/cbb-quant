@@ -62,7 +62,7 @@ jobs:
         run: python scripts/predict_tennessee_purdue.py
       - name: Run chronological backtest
         env:
-          MAX_GAMES: ${{ github.event.inputs.max_games || '500' }}
+          MAX_GAMES: ${{ github.event.inputs.max_games || '1500' }}
         run: python scripts/run_backtest.py
       - uses: actions/upload-artifact@v4
         if: always()
