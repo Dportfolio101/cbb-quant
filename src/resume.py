@@ -130,7 +130,8 @@ def project_end_season_wab(team_games, future_schedule, ratings, as_of=None,
         away = str(game.away_display_name)
         if home not in power.index or away not in power.index:
             continue
-        neutral = bool(getattr(game, "neutral_site", False))
+        neutral_value = getattr(game, "neutral_site", False)
+        neutral = False if pd.isna(neutral_value) else bool(neutral_value)
         hca = 0.0 if neutral else float(home_court_points)
         home_net = float(power.loc[home, "net_rating"])
         away_net = float(power.loc[away, "net_rating"])
