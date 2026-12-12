@@ -154,3 +154,45 @@ def test_market_import_rejects_ambiguous_spread_schema():
     from src.market_backtest import prepare_market_closes
     with pytest.raises(ValueError,match="home_spread"):
         prepare_market_closes(pd.DataFrame({"date":["2026-01-01"],"home":["A"],"away":["B"],"spread":[-2],"total":[140]}))
+
+
+def test_offensive_rebounding_rate_uses_opponent_defensive_rebounds():
+    rows=[]
+    for team,opp,orb,opp_dreb in [("Alpha","Beta",10,25),("Beta","Alpha",5,30)]:
+        rows.append({"date":pd.Timestamp("2025-11-01"),"game_id":"g1","team":team,"opponent":opp,
+            "points":80,"opp_points":70,"poss_est":68.0,"fga":50,"fgm":25,"fg3m":5,
+            "fta":10,"tov":10,"orb":orb,"dreb":opp_dreb})
+    ratings=ratings_as_of(pd.DataFrame(rows),"2025-11-02")
+    alpha=ratings.set_index("team").loc["Alpha"]
+    assert alpha.orb_pct==pytest.approx(10/40)
+    assert alpha.orb_pct_allowed==pytest.approx(5/35)
+
+
+def test_four_factor_layer_activates_with_sufficient_team_profiles():
+    rows=[]
+    teams=[f"Team {i}" for i in range(90)]
+    for i,team in enumerate(teams):
+        for offset in (1, 7):
+            opponent=teams[(i+offset)%len(teams)]
+            gid=f"{i}-{offset}"
+            # Create varied but valid box-score profiles across teams.
+            fga=55+i%9
+            fgm=22+i%12
+            fg3m=5+i%6
+            fta=12+i%8
+            orb=5+i%7
+            dreb=18+(i*3)%11
+            tov=8+i%9
+            for t,o,pts,opp_pts,fgm_v,fg3m_v,fga_v,fta_v,orb_v,dreb_v,tov_v in [
+                (team,opponent,68+i%20,65,fgm,fg3m,fga,fta,orb,dreb,tov),
+                (opponent,team,65,68+i%20,24,7,54,15,8,24,12),
+            ]:
+                rows.append({"date":pd.Timestamp("2025-11-01")+pd.Timedelta(days=i%5),
+                    "game_id":gid,"team":t,"opponent":o,"points":pts,"opp_points":opp_pts,
+                    "poss_est":68.0,"fga":fga_v,"fgm":fgm_v,"fg3m":fg3m_v,
+                    "fta":fta_v,"orb":orb_v,"dreb":dreb_v,"tov":tov_v})
+    ratings=ratings_as_of(pd.DataFrame(rows),"2025-11-10")
+    forecast=predict_matchup(ratings,teams[0],teams[1])
+    assert forecast["four_factor_model_used"] is True
+    assert forecast["four_factor_blend"]==pytest.approx(0.25)
+    assert forecast["away_four_factor_efficiency"] is not None
