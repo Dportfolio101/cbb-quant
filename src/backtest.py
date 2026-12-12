@@ -27,7 +27,10 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too."}
     if max_games: table=table.tail(int(max_games)).copy()
     forecasts=[]
-    for date,slate in table.groupby("date",sort=True):
+    date_groups=list(table.groupby("date",sort=True))
+    for date_index,(date,slate) in enumerate(date_groups,1):
+        if date_index==1 or date_index%10==0 or date_index==len(date_groups):
+            print(f"Backtest progress: {date_index}/{len(date_groups)} dates; {len(forecasts)} forecasts",flush=True)
         ratings=ratings_as_of(team_games,date)
         if ratings.empty: continue
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
