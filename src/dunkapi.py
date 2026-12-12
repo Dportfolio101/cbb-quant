@@ -11,7 +11,9 @@ from typing import Any
 
 import pandas as pd
 
-API_URL = "https://mcp.dunkapi.com/v1/get_odds"
+# DunkAPI documents a dedicated NCAAM REST route. Do not silently rely on
+# the generic NBA-default route when requesting college basketball.
+API_URL = "https://mcp.dunkapi.com/v1/ncaam/get_odds"
 GAME_COLUMNS = ["game_id", "date", "home", "away"]
 ODDS_COLUMNS = [
     "game_id", "bookmaker", "snapshot_type", "captured_at",
