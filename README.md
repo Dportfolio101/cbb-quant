@@ -30,6 +30,8 @@ The WAB display is a **CBB Quant estimate**, not the official NCAA WAB. It compa
 
 Home-court advantage is estimated from prior completed non-neutral games, with shrinkage toward a 3-point prior. The four-factor regression experiment is disabled in the default projection after it underperformed the baseline in a paired recent-sample backtest.
 
+A separate **prequential team-specific HCA residual experiment** now runs alongside the default model in the historical workflow. It learns a rolling global home residual and team-specific deviations using only completed games from earlier calendar dates, shrinks estimates toward the global mean, caps the team adjustment, and holds out every game on the same date. It writes `team_hca_residual_experiment.json` and `team_hca_residual_by_season.csv`. This experiment does not change the production forecast until it is validated against the market and on later seasons.
+
 ## Tests
 GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
 
