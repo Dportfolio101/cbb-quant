@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from src.data import prepare_conference_standings
-from src.resume import estimate_wab, conference_power_ratings
+from src.resume import estimate_wab, project_end_season_wab, conference_power_ratings
 
 
 def test_prepare_conference_standings_pivots_and_ranks():
@@ -55,3 +55,26 @@ def test_wab_estimate_uses_actual_wins_minus_bubble_expected_wins():
     assert (wab.actual_wins == 1).all()
     assert np.allclose(wab.wab_estimate, wab.actual_wins - wab.bubble_expected_wins)
     assert wab.wab_method.str.contains("not NCAA NET-based").all()
+
+
+
+def test_project_end_season_wab_adds_future_schedule_expectations():
+    ratings = pd.DataFrame([
+        {"team": f"T{i}", "off_adj": 120.0 - i, "def_adj": 90.0}
+        for i in range(50)
+    ])
+    rows = []
+    for i in range(50):
+        rows.append({"date": pd.Timestamp("2026-12-01"), "team": f"T{i}",
+                     "opponent": f"T{(i + 1) % 50}", "points": 80, "opp_points": 70,
+                     "is_home": True, "is_away": False, "neutral_site": False})
+    games = pd.DataFrame(rows)
+    schedule = pd.DataFrame([{
+        "date": pd.Timestamp("2026-12-03"), "home_display_name": "T0",
+        "away_display_name": "T1", "neutral_site": False,
+        "status_type_completed": False, "status_type_state": "pre"
+    }])
+    projected = project_end_season_wab(games, schedule, ratings, "2026-12-02")
+    assert not projected.empty
+    assert projected.loc[projected.team == "T0", "remaining_games"].iloc[0] == 1
+    assert projected.projected_final_wab.notna().all()
