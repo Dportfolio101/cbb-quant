@@ -115,3 +115,8 @@ The API response's per-book closing spread, total and moneyline are normalized t
 
 
 Data source: [SportsDataHQ College Basketball Odds History](https://sportsdatahq.com/datasets/college-basketball-odds-history-dataset). The source describes its data as pregame-only, captured before tip-off, with UTC capture times. Review its current licence before use.
+
+
+## Prequential spread residual-shape experiment
+
+The historical workflow also runs a research-only signed-margin calibration experiment. It estimates prior-date residual corrections separately by predicted-margin bucket and neutral/non-neutral venue, applies recency weighting and effective-sample shrinkage, and caps the adjustment. Entire calendar dates are held out before residuals are added to the training history. The experiment writes `margin_shape_experiment.json` and `margin_shape_adjusted_forecasts.csv`, then benchmarks the adjusted forecasts against the exact same public latest-pregame market sample as the baseline under `data/processed/margin_shape_market/`. It does not alter the default projection. It must demonstrate stable held-out gains against market lines before any production consideration.
