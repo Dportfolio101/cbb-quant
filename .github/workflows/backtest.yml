@@ -7,6 +7,7 @@ on:
       - ".github/workflows/backtest.yml"
       - "src/**"
       - "scripts/run_backtest.py"
+      - "scripts/run_d1_diagnostic.py"
       - "requirements.txt"
       - "README.md"
   workflow_dispatch:
@@ -62,6 +63,8 @@ jobs:
           PY
       - name: Run chronological backtests
         run: python scripts/run_backtest.py
+      - name: Run Division I-only diagnostic backtest
+        run: python scripts/run_d1_diagnostic.py
       - name: Upload backtest report
         uses: actions/upload-artifact@v4
         with:
