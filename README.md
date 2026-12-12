@@ -38,6 +38,28 @@ GitHub Actions compiles the Python source and runs pytest on pushes and pull req
 
 GitHub Actions can run a reproducible chronological backtest on downloaded ESPN data. A push touching model code, the backtest runner, dependencies, or this README triggers the workflow. The default run downloads seasons from 2022 onward and evaluates up to the latest 30,000 eligible games (a broader multi-season window). The workflow now also runs on relevant pull requests, so expanded historical validation is required before merging model changes. The run uploads forecast-level CSVs and JSON metrics as a 30-day workflow artifact. You can also start it manually from **Actions → Historical walk-forward backtest → Run workflow**, choosing a start season and game limit. This workflow downloads data only to the temporary runner; raw datasets are not committed to the repository.
 
+## Free historical sportsbook odds archive (public CSV)
+
+A second market-data path is available from [JDSB123/ncaam-historical-data](https://github.com/JDSB123/ncaam-historical-data). Its canonical odds CSV is publicly downloadable from GitHub and was inspected directly before integration. The inspected snapshot contains 217,151 bookmaker rows, 27,623 unique games, 207,646 rows with full-game spreads, 208,112 with full-game totals, and 202,265 with both. Coverage runs from 2020-11-25 through 2026-01-07 and includes 24 bookmaker identifiers.
+
+**Important limitations**
+- The file contains timestamped quotes but no explicit `snapshot_type=closing` marker. The importer selects each book's latest quote timestamp at or before scheduled tipoff and labels it `latest_pregame`. Do not call it a verified sportsbook closing line.
+- The archive ends on 2026-01-07. It does not cover the 2026-27 season or the later 2026 dates in the model's most recent backtest.
+- The source repository has no explicit license file. Treat this as local research material only; do not redistribute, republish, or bundle the CSV unless the data owner confirms permission.
+- Team names and the source's home-spread sign convention must be audited against our ESPN results before interpreting market errors. Timestamp availability and market coverage can be selective.
+
+Download a pinned snapshot (about 56 MB) to the ignored local data folder:
+```bash
+python scripts/fetch_public_odds_archive.py
+```
+
+Then run the market comparison after generating walk-forward forecasts:
+```bash
+python scripts/run_market_backtest.py --archive data/raw/market/public_ncaam_odds.csv
+```
+
+The importer filters out post-tip quotes, selects the latest pregame row per event/book, preserves the quote timestamp and actual moneyline prices, and aggregates the median spread/total across books. Outputs use the existing `market_comparison_metrics.json` and matched-forecast CSV. The report identifies this source as `latest_pregame`; it is a market benchmark, not verified CLV or a profitability result. The downloader pins upstream commit `b8c207c4a663c7a4378ebd4b6f2a245549f05198` for reproducibility.
+
 ## Timestamped sportsbook closing-line evaluation
 
 The market backtest supports the SportsDataHQ men's Division I college-basketball odds package. It contains per-book opening/closing lines and timestamped pregame captures, with historical coverage listed from 2013-14. The odds-only package is a separate purchase; the repository does not bundle or redistribute raw odds files.
