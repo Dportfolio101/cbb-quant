@@ -245,6 +245,15 @@ def test_backtest_audits_missing_neutral_site_flags_instead_of_assuming_home():
     assert audit["non_neutral_games"]==3
 
 
+def test_backtest_reports_season_and_month_diagnostics():
+    from src.backtest import walk_forward_backtest
+    forecasts, metrics = walk_forward_backtest(sample_games(), min_team_games=1, max_games=None)
+    assert "season" in forecasts and "calendar_month" in forecasts
+    assert metrics["diagnostics"]["by_season"]
+    assert metrics["diagnostics"]["by_calendar_month"]
+    assert all("spread_bias_actual_minus_predicted" in item
+               for item in metrics["diagnostics"]["by_season"].values())
+
 def test_backtest_separates_neutral_site_game_counts():
     games=sample_games()
     neutral_id=games.game_id.iloc[0]
