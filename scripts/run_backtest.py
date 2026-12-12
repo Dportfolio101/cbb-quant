@@ -14,8 +14,9 @@ max_games=int(os.environ.get("MAX_GAMES","500"))
 min_team_games=int(os.environ.get("MIN_TEAM_GAMES","3"))
 predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
 factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
+baseline_metrics=dict(metrics)
 metrics["four_factor_comparison"]={
-    "baseline_without_four_factors":metrics,
+    "baseline_without_four_factors":baseline_metrics,
     "experimental_with_four_factors":factor_metrics,
     "spread_mae_change":factor_metrics.get("spread_mae",float("nan"))-metrics.get("spread_mae",float("nan")),
     "total_mae_change":factor_metrics.get("total_mae",float("nan"))-metrics.get("total_mae",float("nan")),
