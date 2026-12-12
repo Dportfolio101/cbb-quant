@@ -9,6 +9,7 @@ on:
       - "scripts/run_backtest.py"
       - "scripts/run_d1_diagnostic.py"
       - "scripts/run_hca_experiment.py"
+      - "scripts/run_hca_sensitivity.py"
       - "requirements.txt"
       - "README.md"
   pull_request:
@@ -18,6 +19,8 @@ on:
       - "src/**"
       - "scripts/run_backtest.py"
       - "scripts/run_d1_diagnostic.py"
+      - "scripts/run_hca_experiment.py"
+      - "scripts/run_hca_sensitivity.py"
       - "requirements.txt"
   workflow_dispatch:
     inputs:
@@ -76,6 +79,10 @@ jobs:
         run: python scripts/run_d1_diagnostic.py
       - name: Compare global and team-specific HCA on Division I games
         run: python scripts/run_hca_experiment.py
+      - name: Test HCA shrinkage, recency, and venue-neutralized ratings
+        env:
+          HCA_SENSITIVITY_MAX_GAMES: "6000"
+        run: python scripts/run_hca_sensitivity.py
       - name: Upload backtest report
         uses: actions/upload-artifact@v4
         with:
