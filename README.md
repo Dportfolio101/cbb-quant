@@ -83,6 +83,15 @@ Outputs are written to `data/processed/market_comparison_metrics.json`, `market_
 
 Important: the schema does **not** expose a capture timestamp or an explicit `closing` flag. Treat the non-opening `spread` and `overUnder` values as latest-recorded line candidates until their semantics and home-spread sign are verified against a known game. This is a useful independent historical market benchmark, but it is not a timestamped closing-line source and must not be used to claim CLV. The API requires a free bearer key; the web CSV exporter is documented as requiring no key or account.
 
+To retrieve the provider rows through the free API (one month per request, cached locally):
+```bash
+export CBBD_API_KEY="your-free-key"
+python scripts/fetch_cbbd_lines.py --start-season 2022 --end-season 2027
+python scripts/run_market_backtest.py --cbbd-lines data/raw/market/cbbd/cbbd_latest_recorded_lines.csv --output-dir data/processed/cbbd_market
+```
+
+The collector uses about 48 monthly calls for six seasons, well inside the documented 1,000-call monthly free allowance. It stores raw responses under `data/raw/market/cbbd/raw/` and never commits the API key. The market comparison is explicitly labelled `latest_recorded`, not closing.
+
 ## Free historical sportsbook odds (DunkAPI)
 
 The repository includes a DunkAPI collector for men's Division I closing odds. The free tier provides 500 monthly credits; daily slate queries cost 10 credits, so the collector defaults to at most 50 daily requests per run/monthly budget. It does not attempt to download the entire historical archive or exceed the free allowance.
