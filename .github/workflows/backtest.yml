@@ -2,7 +2,7 @@ name: Historical walk-forward backtest
 
 on:
   push:
-    branches: [main]
+    branches: [main, experiment/team-specific-hca]
     paths:
       - ".github/workflows/backtest.yml"
       - "src/**"
