@@ -57,3 +57,14 @@ def test_missing_box_score_inputs_do_not_become_zero():
     raw=pd.DataFrame({"fga":[50],"fta":[None],"orb":[8],"tov":[10]})
     prepared=prepare_games(raw)
     assert pd.isna(prepared.loc[0,"poss_est"])
+
+def test_defensive_adjustment_is_assigned_to_defending_team():
+    rows=[]
+    for i,(home,away,hp,ap) in enumerate([("Alpha","Beta",80,100),("Alpha","Gamma",80,60),("Beta","Gamma",100,60)]):
+        for team,opp,pts,opp_pts in [(home,away,hp,ap),(away,home,ap,hp)]:
+            rows.append({"date":pd.Timestamp("2025-11-01"),"team":team,"opponent":opp,
+                "points":pts,"opp_points":opp_pts,"poss_est":68.0})
+    ratings=ratings_as_of(pd.DataFrame(rows),"2025-11-02",prior_games=0)
+    # Once opponent offense is accounted for, each defense faced opponents of known
+    # offensive strength and should land on the same underlying 80-points-per-100 level.
+    assert ratings.def_adj.max()-ratings.def_adj.min()<1e-8
