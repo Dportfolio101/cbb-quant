@@ -84,8 +84,11 @@ with backtest_tab:
                 if forecasts.empty: st.warning(metrics.get("error","No forecasts generated."))
                 else:
                     a,b,c,d=st.columns(4)
-                    a.metric("Evaluated games",f"{metrics['games']:,}"); b.metric("Spread MAE",f"{metrics['spread_mae']:.2f}")
-                    c.metric("Total MAE",f"{metrics['total_mae']:.2f}"); d.metric("Win Brier",f"{metrics['home_win_brier']:.4f}")
+                    spread_delta=f"{metrics['spread_mae_improvement_pct']:+.1f}% vs baseline" if metrics["spread_mae_improvement_pct"] is not None else None
+                    total_delta=f"{metrics['total_mae_improvement_pct']:+.1f}% vs baseline" if metrics["total_mae_improvement_pct"] is not None else None
+                    a.metric("Evaluated games",f"{metrics['games']:,}"); b.metric("Spread MAE",f"{metrics['spread_mae']:.2f}",delta=spread_delta)
+                    c.metric("Total MAE",f"{metrics['total_mae']:.2f}",delta=total_delta); d.metric("Win Brier",f"{metrics['home_win_brier']:.4f}")
+                    st.caption("Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
                     st.json(metrics); st.dataframe(forecasts.tail(100),use_container_width=True,hide_index=True)
                     st.download_button("Download predictions CSV",forecasts.to_csv(index=False),"cbb_walk_forward_predictions.csv","text/csv")
                     st.info("These are forecast diagnostics, not betting ROI or evidence of an edge.")
