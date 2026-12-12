@@ -21,6 +21,23 @@ def _weighted_ratio(numerator, denominator, weights, groups, teams):
     return n / den.replace(0, np.nan)
 
 
+def _apply_venue_adjustment(games, venue_adjustment_points):
+    """Return a copy with a fixed home-court margin removed from known non-neutral games."""
+    d = games.copy()
+    if venue_adjustment_points < 0:
+        raise ValueError("venue_adjustment_points cannot be negative.")
+    if venue_adjustment_points and {"neutral_site", "is_home", "is_away"}.issubset(d.columns):
+        d["points"] = d["points"].astype(float)
+        d["opp_points"] = d["opp_points"].astype(float)
+        known_venue = d.neutral_site.notna() & d.is_home.notna() & d.is_away.notna()
+        non_neutral = known_venue & ~d.neutral_site.fillna(True).astype(bool)
+        side = d.is_home.astype(bool).astype(float) - d.is_away.astype(bool).astype(float)
+        adjustment = side * float(venue_adjustment_points) / 2.0
+        d.loc[non_neutral, "points"] = d.loc[non_neutral, "points"] - adjustment.loc[non_neutral]
+        d.loc[non_neutral, "opp_points"] = d.loc[non_neutral, "opp_points"] + adjustment.loc[non_neutral]
+    return d
+
+
 def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adjustment_points=0.0):
     """Build ratings using games strictly before as_of; all factor rates are weighted."""
     if games.empty:
@@ -40,21 +57,7 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
     d["opponent"] = d.opponent.astype(str)
     age = (cutoff - d.date).dt.total_seconds().div(86400).clip(lower=0)
     d["weight"] = np.power(0.5, age / float(half_life_days))
-    # Optional experiment: remove a fixed home-court margin from historical team-game
-    # scoring before estimating neutral-court team strength. Positive side = home.
-    # Unknown venue rows are left untouched; neutral games receive no adjustment.
-    if venue_adjustment_points < 0:
-        raise ValueError("venue_adjustment_points cannot be negative.")
-    if venue_adjustment_points and {"neutral_site", "is_home", "is_away"}.issubset(d.columns):
-        # Half-point adjustments require floating-point score columns.
-        d["points"] = d["points"].astype(float)
-        d["opp_points"] = d["opp_points"].astype(float)
-        known_venue = d.neutral_site.notna() & d.is_home.notna() & d.is_away.notna()
-        non_neutral = known_venue & ~d.neutral_site.fillna(True).astype(bool)
-        side = d.is_home.astype(bool).astype(float) - d.is_away.astype(bool).astype(float)
-        adjustment = side * float(venue_adjustment_points) / 2.0
-        d.loc[non_neutral, "points"] = d.loc[non_neutral, "points"] - adjustment.loc[non_neutral]
-        d.loc[non_neutral, "opp_points"] = d.loc[non_neutral, "opp_points"] + adjustment.loc[non_neutral]
+    d = _apply_venue_adjustment(d, venue_adjustment_points)
     d["raw_off"] = 100 * d.points / d.poss_est
     d["raw_def"] = 100 * d.opp_points / d.poss_est
     total = d.weight.sum()
