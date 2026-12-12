@@ -251,3 +251,29 @@ def test_backtest_separates_neutral_site_game_counts():
     assert audit["non_neutral_games"]==3
     assert table.loc[table.game_id==neutral_id,"neutral"].item() is True
 
+
+
+
+def test_venue_neutral_rating_experiment_reduces_historical_home_offense_gap():
+    games = sample_games().iloc[:2].copy()
+    baseline = ratings_as_of(games, "2025-11-02", prior_games=0)
+    adjusted = ratings_as_of(
+        games, "2025-11-02", prior_games=0, venue_adjustment_points=3.0
+    )
+    base = baseline.set_index("team").off_adj
+    exp = adjusted.set_index("team").off_adj
+    assert abs(exp["Alpha"] - exp["Beta"]) < abs(base["Alpha"] - base["Beta"])
+
+
+def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
+    games = sample_games().iloc[:2].copy()
+    games["neutral_site"] = True
+    baseline = ratings_as_of(games, "2025-11-02", prior_games=0)
+    adjusted = ratings_as_of(
+        games, "2025-11-02", prior_games=0, venue_adjustment_points=3.0
+    )
+    pd.testing.assert_series_equal(
+        baseline.set_index("team").off_adj,
+        adjusted.set_index("team").off_adj,
+        check_names=False,
+    )
