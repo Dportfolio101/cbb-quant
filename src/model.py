@@ -117,9 +117,9 @@ def estimate_home_court_points(team_games, as_of=None, prior_points=3.0, prior_g
         d = d[d.neutral_site.fillna(True) == False]
     if not {"is_home", "is_away", "points", "game_id"}.issubset(d.columns):
         return float(prior_points)
-    h = d[d.is_home == True][["game_id", "points"]].rename(columns={"points": "home_points"})
+    h = d[d.is_home == True][["game_id", "date", "points"]].rename(columns={"points": "home_points"})
     a = d[d.is_away == True][["game_id", "points"]].rename(columns={"points": "away_points"})
-    paired = h.merge(a, on="game_id", how="inner").dropna()
+    paired = h.merge(a, on="game_id", how="inner").dropna().sort_values("date")
     if paired.empty:
         return float(prior_points)
     paired = paired.tail(1500)
