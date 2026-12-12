@@ -1,4 +1,5 @@
 """Chronological game-level backtesting with pregame-only ratings."""
+import math
 import numpy as np
 import pandas as pd
 from .model import ratings_as_of,predict_matchup
@@ -56,7 +57,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
             baseline_margin=0.0 if game.neutral else 3.0
             calibrated_margin=pred["home_margin"]+calibration_offset
-            calibrated_prob=.5*(1+__import__("math").erf(calibrated_margin/(calibrated_sd*np.sqrt(2))))
+            calibrated_prob=.5*(1+math.erf(calibrated_margin/(calibrated_sd*np.sqrt(2))))
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"calibrated_home_win_prob":calibrated_prob,"calibrated_margin_sd":calibrated_sd,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
