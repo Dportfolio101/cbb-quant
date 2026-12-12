@@ -193,6 +193,49 @@ def estimate_team_hca_from_residuals(history, team, as_of, prior_points=3.0,
             "team_effective_games": team_n, "global_effective_games": global_n}
 
 
+
+def estimate_venue_hca_from_residuals(history, venue_id, as_of, prior_points=3.0,
+                                      global_prior_games=200.0, venue_prior_games=30.0,
+                                      half_life_days=730.0):
+    """Estimate venue-level home residual with recency weighting and hierarchical shrinkage.
+
+    History rows are (date, venue_id, actual home margin minus neutral prediction).
+    This is a diagnostic venue proxy; it can still be confounded with the resident team.
+    """
+    cutoff = _cutoff(as_of)
+    if not history or pd.isna(venue_id):
+        return {"points": float(prior_points), "venue_effective_games": 0.0,
+                "global_effective_games": 0.0}
+    frame = pd.DataFrame(history, columns=["date", "venue_id", "residual"])
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    frame["residual"] = pd.to_numeric(frame["residual"], errors="coerce")
+    frame = frame.dropna(subset=["date", "venue_id", "residual"])
+    frame = frame[frame.date < cutoff]
+    if frame.empty:
+        return {"points": float(prior_points), "venue_effective_games": 0.0,
+                "global_effective_games": 0.0}
+    age = (cutoff - frame.date).dt.total_seconds().div(86400).clip(lower=0)
+    weights = np.power(0.5, age / float(half_life_days))
+    residuals = frame.residual.clip(-15.0, 15.0)
+    global_mean = float(np.average(residuals, weights=weights))
+    global_n = float(weights.sum() ** 2 / np.square(weights).sum())
+    global_hca = (global_n * global_mean + global_prior_games * prior_points) / (
+        global_n + global_prior_games
+    )
+    subset = frame.venue_id.astype(str).eq(str(venue_id))
+    if not subset.any():
+        return {"points": float(np.clip(global_hca, -1.0, 8.0)),
+                "venue_effective_games": 0.0, "global_effective_games": global_n}
+    venue_weights = weights.loc[subset]
+    venue_residuals = residuals.loc[subset]
+    venue_mean = float(np.average(venue_residuals, weights=venue_weights))
+    venue_n = float(venue_weights.sum() ** 2 / np.square(venue_weights).sum())
+    estimate = (venue_n * venue_mean + venue_prior_games * global_hca) / (
+        venue_n + venue_prior_games
+    )
+    return {"points": float(np.clip(estimate, -1.0, 8.0)),
+            "venue_effective_games": venue_n, "global_effective_games": global_n}
+
 def _four_factor_efficiencies(ratings, away, home):
     """Fit ridge regression on pregame team-games; return matchup-specific efficiencies."""
     feature_columns = [f for f in FACTOR_NAMES if f in ratings.columns]
