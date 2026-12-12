@@ -86,7 +86,8 @@ Important: the schema does **not** expose a capture timestamp or an explicit `cl
 To retrieve the provider rows through the free API (one month per request, cached locally):
 ```bash
 export CBBD_API_KEY="your-free-key"
-python scripts/fetch_cbbd_lines.py --start-season 2022 --end-season 2027
+# Verify the source's spread sign on a known finished game first.
+python scripts/fetch_cbbd_lines.py --start-season 2022 --end-season 2027 --spread-sign home
 python scripts/run_market_backtest.py --cbbd-lines data/raw/market/cbbd/cbbd_latest_recorded_lines.csv --output-dir data/processed/cbbd_market
 ```
 
