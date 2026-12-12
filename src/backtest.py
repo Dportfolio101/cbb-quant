@@ -147,4 +147,20 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     bucketed=pd.cut(absolute_margin,bins=bucket_edges,labels=bucket_labels,right=False)
     for label in bucket_labels:
         metrics["diagnostics"]["home_margin_buckets"][label]=segment_summary(result[bucketed==label])
+    # Season-aware diagnostics prevent early-season buy-game slates from
+    # distorting the interpretation of home-court and overall model errors.
+    season_start = result.date.dt.year.where(result.date.dt.month >= 7, result.date.dt.year - 1)
+    result["season"] = season_start.astype(int).astype(str) + "-" + (season_start + 1).astype(int).astype(str).str[-2:]
+    result["calendar_month"] = result.date.dt.strftime("%Y-%m")
+
+    def grouped_diagnostics(column):
+        summaries = {}
+        for key, frame in result.groupby(column, sort=True):
+            summaries[str(key)] = segment_summary(frame)
+            summaries[str(key)]["spread_bias_actual_minus_predicted"] = float((frame.actual_margin - frame.pred_margin).mean())
+            summaries[str(key)]["total_bias_actual_minus_predicted"] = float((frame.actual_total - frame.pred_total).mean())
+        return summaries
+
+    metrics["diagnostics"]["by_season"] = grouped_diagnostics("season")
+    metrics["diagnostics"]["by_calendar_month"] = grouped_diagnostics("calendar_month")
     return result,metrics
