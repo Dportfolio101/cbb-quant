@@ -110,3 +110,24 @@ def test_walk_forward_calibration_uses_only_prior_dates():
     assert first.calibrated_margin.notna().all()
     assert "calibrated_spread_mae" in metrics
     assert "calibrated_home_win_brier" not in metrics
+
+def test_same_day_games_share_identical_pregame_calibration():
+    from src.backtest import walk_forward_backtest
+    games=sample_games()
+    same_day=pd.Timestamp("2025-11-15")
+    extra=[]
+    for gid,home,away,hp,ap in [
+        ("same-day-a","Alpha","Beta",100,60),
+        ("same-day-b","Gamma","Alpha",65,75),
+    ]:
+        for team,opp,pts,opp_pts,side in [
+            (home,away,hp,ap,"home"),(away,home,ap,hp,"away")
+        ]:
+            extra.append({"game_id":gid,"date":same_day,"team":team,"opponent":opp,
+                "points":pts,"opp_points":opp_pts,"poss_est":68.0,
+                "is_home":side=="home","is_away":side=="away","neutral_site":False})
+    games=pd.concat([games,pd.DataFrame(extra)],ignore_index=True)
+    forecasts,_=walk_forward_backtest(games,min_team_games=1,max_games=None)
+    same=forecasts[forecasts.date==same_day]
+    assert len(same)==2
+    assert same.calibration_offset.nunique()==1
