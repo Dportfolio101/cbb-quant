@@ -18,7 +18,7 @@ on:
       max_games:
         description: Most recent completed games to evaluate
         required: true
-        default: "3000"
+        default: "12000"
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 180
     env:
       BACKTEST_START_YEAR: ${{ github.event.inputs.start_year || '2022' }}
-      MAX_GAMES: ${{ github.event.inputs.max_games || '3000' }}
+      MAX_GAMES: ${{ github.event.inputs.max_games || '12000' }}
       MIN_TEAM_GAMES: "3"
     steps:
       - uses: actions/checkout@v4
