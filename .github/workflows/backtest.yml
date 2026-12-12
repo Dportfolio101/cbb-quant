@@ -75,6 +75,7 @@ jobs:
       - name: Benchmark forecasts against latest pregame market quotes
         run: python scripts/run_market_backtest.py --archive data/raw/market/public_ncaam_odds.csv
       - name: Upload backtest report (exclude source market rows)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cbb-quant-backtest-${{ github.run_number }}
@@ -82,5 +83,5 @@ jobs:
             data/processed/**
             !data/processed/timestamped_market_quotes.parquet
             !data/processed/market_matched_forecasts.csv
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
