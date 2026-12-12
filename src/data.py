@@ -9,6 +9,7 @@ RAW_DIR = Path("data/raw")
 RELEASES = {
     "team": ("https://api.github.com/repos/sportsdataverse/sportsdataverse-data/releases/tags/espn_mens_college_basketball_team_boxscores", r"team_box_([0-9]{4})[.]parquet"),
     "schedule": ("https://api.github.com/repos/sportsdataverse/sportsdataverse-data/releases/tags/espn_mens_college_basketball_schedules", r"mbb_schedule_([0-9]{4})[.]parquet"),
+    "standings": ("https://api.github.com/repos/sportsdataverse/sportsdataverse-data/releases/tags/espn_mens_college_basketball_standings", r"standings_([0-9]{4})[.]parquet"),
 }
 ALIASES = {
     "game_id": ["game_id", "event_id", "id"], "season": ["season", "season_year"],
@@ -72,7 +73,7 @@ def download_seasons(start_year=2005, end_year=None, data_dir=RAW_DIR):
             if match:
                 by_year[int(match.group(1))] = asset["browser_download_url"]
         for year in range(int(start_year), end_year + 1):
-            name = f"team_box_{year}.parquet" if kind == "team" else f"mbb_schedule_{year}.parquet"
+            name = f"team_box_{year}.parquet" if kind == "team" else (f"mbb_schedule_{year}.parquet" if kind == "schedule" else f"standings_{year}.parquet")
             path = dest / name
             if path.exists() and path.stat().st_size > 0:
                 continue
@@ -158,3 +159,54 @@ def prepare_games(frame, schedules=None):
     if "neutral_site" in data:
         data["neutral_site"] = data["neutral_site"].astype("boolean")
     return data
+
+ 
+def load_standings(data_dir=RAW_DIR):
+    """Load season-specific ESPN conference standings snapshots."""
+    frames, errors = [], []
+    for file in sorted(Path(data_dir).glob("standings_*.parquet")):
+        try:
+            frame = pd.read_parquet(file)
+            frame["source_file"] = file.name
+            frames.append(frame)
+        except Exception as exc:
+            errors.append(f"{file.name}: {exc}")
+    if not frames:
+        return pd.DataFrame(), errors
+    return pd.concat(frames, ignore_index=True, sort=False), errors
+
+
+def prepare_conference_standings(raw):
+    """Pivot ESPN's long-form standings stats into one row per team."""
+    if raw.empty:
+        return pd.DataFrame()
+    keys = [c for c in ["season", "group_id", "group_name", "group_short_name",
+                         "team_id", "team_display_name", "team_name"] if c in raw.columns]
+    if not {"stat_name", "value"}.issubset(raw.columns) or not keys:
+        return pd.DataFrame()
+    data = raw.copy()
+    data["stat_name"] = data["stat_name"].astype(str).str.strip()
+    data["value"] = pd.to_numeric(data["value"], errors="coerce")
+    wide = data.pivot_table(index=keys, columns="stat_name", values="value", aggfunc="first").reset_index()
+    wide.columns.name = None
+    aliases = {"wins": ["wins", "W"], "losses": ["losses", "L"],
+               "conference_wins": ["conferenceWins", "confWins", "conference_wins"],
+               "conference_losses": ["conferenceLosses", "confLosses", "conference_losses"],
+               "win_pct": ["winPercent", "win_pct", "PCT"]}
+    for target, options in aliases.items():
+        found = next((name for name in options if name in wide.columns), None)
+        if found and found != target:
+            wide = wide.rename(columns={found: target})
+    if "wins" not in wide or "losses" not in wide:
+        return pd.DataFrame()
+    wide["wins"] = pd.to_numeric(wide["wins"], errors="coerce")
+    wide["losses"] = pd.to_numeric(wide["losses"], errors="coerce")
+    if "conference_wins" in wide and "conference_losses" in wide:
+        wide["conference_wins"] = pd.to_numeric(wide["conference_wins"], errors="coerce")
+        wide["conference_losses"] = pd.to_numeric(wide["conference_losses"], errors="coerce")
+        wide["conference_win_pct"] = wide.conference_wins / (wide.conference_wins + wide.conference_losses).replace(0, np.nan)
+        wide = wide.sort_values(["group_name", "conference_win_pct", "wins"], ascending=[True, False, False])
+        wide["conference_rank"] = wide.groupby("group_name").cumcount() + 1
+    else:
+        wide["conference_rank"] = wide.groupby("group_name")["wins"].rank(method="min", ascending=False)
+    return wide
