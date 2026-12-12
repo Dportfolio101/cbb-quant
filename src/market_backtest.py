@@ -74,8 +74,9 @@ def load_sportsdatahq_closes(games_source, odds_source):
     out=out.dropna(subset=["date","home_spread","total","captured_at"])
     if out.empty:
         raise ValueError("No timestamped closing rows contain valid spread and total values.")
+    out["snapshot_type"]="closing"
     return out[["game_id","date","home","away","home_spread","total","home_moneyline",
-                "away_moneyline","provider","captured_at"]]
+                "away_moneyline","provider","captured_at","snapshot_type"]]
 
 
 def prepare_market_closes(frame):
