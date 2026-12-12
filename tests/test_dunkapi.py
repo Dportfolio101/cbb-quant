@@ -44,7 +44,7 @@ def test_normalize_dunkapi_closing_rows_to_existing_import_schema():
     assert odds.loc[0, "spread_home"] == pytest.approx(1.5)
     assert odds.loc[0, "total"] == pytest.approx(156.5)
     assert odds.loc[0, "ml_home"] == -105
-    assert odds.loc[0, "captured_at"].notna()
+    assert pd.notna(odds.loc[0, "captured_at"])
 
 
 def test_normalize_unwrapped_empty_day_response():
