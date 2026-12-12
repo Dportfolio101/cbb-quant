@@ -196,3 +196,20 @@ def test_four_factor_layer_activates_with_sufficient_team_profiles():
     assert forecast["four_factor_model_used"] is True
     assert forecast["four_factor_blend"]==pytest.approx(0.25)
     assert forecast["away_four_factor_efficiency"] is not None
+
+ 
+def test_four_factor_layer_disabled_by_default():
+    ratings = ratings_as_of(sample_games(), "2025-11-20")
+    forecast = predict_matchup(ratings, "Beta", "Alpha")
+    assert forecast["four_factor_model_used"] is False
+
+
+def test_home_court_estimate_uses_only_prior_non_neutral_games():
+    from src.model import estimate_home_court_points
+    games = sample_games()
+    games["neutral_site"] = False
+    games["points"] = games.apply(lambda row: 80 if row.is_home else 70, axis=1)
+    estimate = estimate_home_court_points(games, "2025-11-20", prior_games=0)
+    assert estimate == pytest.approx(5.0)
+    future = estimate_home_court_points(games, "2025-11-01", prior_games=0)
+    assert future == pytest.approx(3.0)
