@@ -40,7 +40,19 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5):
     pace=(pn/pdn).reindex(teams).fillna(d.poss_est.mean())
     counts=d.groupby("team").size().reindex(teams).fillna(0)
     effective=d.groupby("team").weight.sum().reindex(teams).fillna(0)
-    return pd.DataFrame({"team":teams,"off_adj":off.to_numpy(),"def_adj":deff.to_numpy(),"pace":pace.to_numpy(),"games":counts.astype(int).to_numpy(),"effective_games":effective.to_numpy()})
+
+    def weighted_ratio(numerator, denominator):
+        n=(numerator*d.weight).groupby(d.team).sum(min_count=1).reindex(teams)
+        den=(denominator*d.weight).groupby(d.team).sum(min_count=1).reindex(teams)
+        return n/den.replace(0,np.nan)
+
+    missing_rate=pd.Series(np.nan,index=teams,dtype=float)
+    efg=weighted_ratio(d.fgm+0.5*d.fg3m,d.fga) if {"fgm","fg3m","fga"}.issubset(d.columns) else missing_rate
+    tov_rate=weighted_ratio(d.tov,d.poss_est) if "tov" in d.columns else missing_rate
+    ft_rate=weighted_ratio(d.fta,d.fga) if {"fta","fga"}.issubset(d.columns) else missing_rate
+    return pd.DataFrame({"team":teams,"off_adj":off.to_numpy(),"def_adj":deff.to_numpy(),"pace":pace.to_numpy(),
+        "games":counts.astype(int).to_numpy(),"effective_games":effective.to_numpy(),
+        "efg_pct":efg.to_numpy(),"tov_pct":tov_rate.to_numpy(),"ft_rate":ft_rate.to_numpy()})
 
 def predict_matchup(ratings,away,home,neutral=False,home_court_points=HOME_COURT_POINTS,margin_sd=MARGIN_SD_PROVISIONAL):
     if ratings.empty: raise ValueError("No historical games available before prediction date.")
