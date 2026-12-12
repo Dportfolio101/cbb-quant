@@ -31,22 +31,33 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500):
         ratings=ratings_as_of(team_games,date)
         if ratings.empty: continue
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
+        history=team_games.loc[team_games.date<date]
+        baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
             try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
+            baseline_margin=0.0 if game.neutral else 3.0
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
+              "baseline_margin":baseline_margin,"baseline_total":baseline_total,
               "home_win_prob":pred["home_win_prob"],"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
-              "total_error":pred["total"]-total})
+              "total_error":pred["total"]-total,"baseline_margin_error":baseline_margin-margin,
+              "baseline_total_error":baseline_total-total})
     result=pd.DataFrame(forecasts)
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
+    bme=result.baseline_margin_error.to_numpy(); bte=result.baseline_total_error.to_numpy()
     p=result.home_win_prob.clip(1e-6,1-1e-6).to_numpy(); y=result.home_win.to_numpy()
+    spread_mae=float(abs(me).mean()); baseline_spread_mae=float(abs(bme).mean())
+    total_mae=float(abs(te).mean()); baseline_total_mae=float(abs(bte).mean())
     metrics={"games":int(len(result)),"date_start":str(result.date.min().date()),"date_end":str(result.date.max().date()),
-      "spread_mae":float(abs(me).mean()),"spread_rmse":float((me**2).mean()**.5),"total_mae":float(abs(te).mean()),
+      "spread_mae":spread_mae,"baseline_spread_mae":baseline_spread_mae,
+      "spread_mae_improvement_pct":float(100*(baseline_spread_mae-spread_mae)/baseline_spread_mae) if baseline_spread_mae else None,
+      "spread_rmse":float((me**2).mean()**.5),"total_mae":total_mae,"baseline_total_mae":baseline_total_mae,
+      "total_mae_improvement_pct":float(100*(baseline_total_mae-total_mae)/baseline_total_mae) if baseline_total_mae else None,
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
