@@ -7,8 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.data import load_team_games,load_schedules,prepare_games
 from src.backtest import walk_forward_backtest
 raw,errors=load_team_games(); schedules,schedule_errors=load_schedules()
-if errors or schedule_errors: print("Data warnings:",*(errors+schedule_errors),sep="
-")
+if errors or schedule_errors: print("Data warnings:",*(errors+schedule_errors),sep="\n")
 games=prepare_games(raw,schedules)
 if games.empty: raise SystemExit("No team-box Parquet data found in data/raw.")
 max_games=int(os.environ.get("MAX_GAMES","500"))
