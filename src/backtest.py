@@ -2,7 +2,7 @@
 import math
 import numpy as np
 import pandas as pd
-from .model import ratings_as_of,predict_matchup
+from .model import ratings_as_of,predict_matchup,estimate_home_court_points
 
 def build_game_table(team_games):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -23,7 +23,7 @@ def build_game_table(team_games):
                      "home_points":float(h.points),"away_points":float(a.points),"neutral":bool(neutral)})
     return pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=True):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False):
     table=build_game_table(team_games)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too."}
     if max_games: table=table.tail(int(max_games)).copy()
@@ -35,6 +35,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             print(f"Backtest progress: {date_index}/{len(date_groups)} dates; {len(forecasts)} forecasts",flush=True)
         ratings=ratings_as_of(team_games,date)
         if ratings.empty: continue
+        estimated_hca=estimate_home_court_points(team_games,date)
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
         history=team_games.loc[team_games.date<date]
         baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
@@ -54,16 +55,16 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         day_residuals=[]
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
-            try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,use_four_factors=use_four_factors)
+            try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
-            baseline_margin=0.0 if game.neutral else 3.0
+            baseline_margin=0.0 if game.neutral else estimated_hca
             calibration_offset=calibration_by_site[bool(game.neutral)]
             calibrated_margin=pred["home_margin"]+calibration_offset
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
-              "baseline_margin":baseline_margin,"baseline_total":baseline_total,
+              "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
               "home_win_prob":pred["home_win_prob"],"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
