@@ -65,7 +65,12 @@ def load_public_odds_archive(source):
     d = d.sort_values(["event_id", "bookmaker", "captured_at"])
     d = d.drop_duplicates(["event_id", "bookmaker"], keep="last")
 
-    d["date"] = d["commence_time"].dt.tz_convert(None).dt.normalize()
+    if "game_date" in d:
+        local_dates = pd.to_datetime(d["game_date"], errors="coerce")
+        d["date"] = local_dates.dt.normalize()
+        d["date"] = d["date"].fillna(d["commence_time"].dt.tz_convert(None).dt.normalize())
+    else:
+        d["date"] = d["commence_time"].dt.tz_convert(None).dt.normalize()
     d["home"] = d["home_team_canonical"].astype(str)
     d["away"] = d["away_team_canonical"].astype(str)
     d["snapshot_type"] = "latest_pregame"
