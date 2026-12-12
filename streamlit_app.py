@@ -1,7 +1,8 @@
 import pandas as pd
 import streamlit as st
-from src.data import load_team_games,load_schedules,prepare_games,download_seasons
-from src.model import ratings_as_of,predict_matchup
+from src.data import load_team_games,load_schedules,load_standings,prepare_games,prepare_conference_standings,download_seasons
+from src.model import ratings_as_of,predict_matchup,estimate_home_court_points
+from src.resume import estimate_wab,conference_power_ratings
 from src.backtest import walk_forward_backtest
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
@@ -24,10 +25,10 @@ with st.sidebar:
 
 @st.cache_data(show_spinner="Loading local season files...")
 def load_data():
-    raw,errors=load_team_games(); schedules,schedule_errors=load_schedules()
-    return prepare_games(raw,schedules),raw,errors+schedule_errors
+    raw,errors=load_team_games(); schedules,schedule_errors=load_schedules(); standings,standing_errors=load_standings()
+    return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors,prepare_conference_standings(standings)
 
-games,raw,errors=load_data()
+games,raw,errors,conference_standings=load_data()
 if errors:
     with st.expander("Data warnings"):
         for item in errors: st.write(item)
@@ -52,13 +53,14 @@ with pred_tab:
     game_date=c3.date_input("Game date",latest.date()+pd.Timedelta(days=1))
     neutral=st.checkbox("Neutral-site game",False)
     ratings=ratings_as_of(games,pd.Timestamp(game_date))
+    estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date))
     try:
-        f=predict_matchup(ratings,away,home,neutral=neutral)
+        f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=estimated_hca)
         a,b,c,d=st.columns(4)
         a.metric(f"{away} projected",f"{f['away_points']:.1f}"); b.metric(f"{home} projected",f"{f['home_points']:.1f}")
         c.metric("Projected total",f"{f['total']:.1f}"); d.metric(f"{home} win probability",f"{f['home_win_prob']:.1%}")
         st.write(f"Projected spread: **{home} {f['home_spread']:+.1f}**")
-        st.caption(f"Projected pace {f['possessions']:.1f} | Pregame sample: {f['away_games']} and {f['home_games']} games.")
+        st.caption(f"Projected pace {f['possessions']:.1f} | Estimated home-court value: {estimated_hca:.2f} points | Pregame sample: {f['away_games']} and {f['home_games']} games.")
         st.warning("Win probabilities are provisional and uncalibrated. Do not treat them as fair prices or betting edges.")
     except Exception as exc: st.error(str(exc))
 with ratings_tab:
@@ -68,11 +70,26 @@ with ratings_tab:
     if r.empty: st.info("No games available before that cutoff.")
     else:
         view=r.sort_values("off_adj",ascending=False).copy()
+        wab=estimate_wab(games,r,pd.Timestamp(through))
+        if not wab.empty:
+            st.subheader("Résumé context: estimated WAB")
+            st.caption("CBB Quant estimate using its own 45th-ranked power rating as the bubble proxy. This is not official NCAA NET-based WAB.")
+            st.dataframe(wab.round(2),use_container_width=True,hide_index=True)
+        conf_power,team_conf=conference_power_ratings(r,conference_standings)
+        if not conf_power.empty:
+            st.subheader("Conference power rankings")
+            st.caption("Ranked by average opponent-adjusted net rating of mapped teams; not a résumé ranking.")
+            st.dataframe(conf_power.round(2),use_container_width=True,hide_index=True)
+            st.subheader("Team rankings within conferences")
+            st.dataframe(team_conf[["conference","conference_team_rank","team","net_rating","off_adj","def_adj"]].round(2),use_container_width=True,hide_index=True)
+        if not conference_standings.empty:
+            st.subheader("ESPN conference standings")
+            st.dataframe(conference_standings,use_container_width=True,hide_index=True)
         for col in ["efg_pct","tov_pct","ft_rate"]:
             view[col]=view[col]*100
         view=view.rename(columns={"efg_pct":"eFG %","tov_pct":"TOV %","ft_rate":"FTA/FGA %"})
         st.dataframe(view.round(1),use_container_width=True,hide_index=True)
-        st.caption("Higher adjusted offense is better; lower adjusted defense is better. Four-factor columns are recency-weighted descriptive rates, not separate model inputs.")
+        st.caption("Higher adjusted offense is better; lower adjusted defense is better. Four-factor columns remain descriptive only and are disabled in the default projection.")
 with backtest_tab:
     st.subheader("Chronological out-of-sample evaluation")
     st.write("Every forecast uses only earlier dates; all games on a given date are held out together.")
@@ -140,7 +157,10 @@ with method_tab:
 - Opponent-adjusted offensive and defensive efficiency, iterated across the schedule.
 - Exponential recency weighting and shrinkage toward league average for low samples.
 - Projected pace from each team's weighted pace; projected scoring from offense versus opponent defense.
-- Recency-weighted eFG%, turnover rate per possession, and free-throw rate are exposed as descriptive diagnostics.
+- Recency-weighted four-factor rates are descriptive diagnostics only; the four-factor regression layer is disabled by default after underperforming in paired backtests.
+- Home-court advantage is estimated from prior non-neutral games and shrunk toward a 3-point prior.
+- WAB is a clearly labeled CBB Quant proxy using its 45th-ranked power rating, not official NCAA NET-based WAB.
+- Conference power ranks aggregate the mean adjusted net rating of teams mapped to each ESPN conference.
 - Schedule files supply neutral-site flags; home-court points are not applied to neutral games.
 
 ### Limitations
