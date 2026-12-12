@@ -15,6 +15,21 @@ min_team_games=int(os.environ.get("MIN_TEAM_GAMES","3"))
 predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
 factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
 venue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0)
+
+team_hca_predictions,team_hca_metrics=walk_forward_backtest(
+    games,min_team_games=min_team_games,max_games=max_games,
+    use_four_factors=False,team_specific_hca=True
+)
+metrics["team_specific_hca_comparison"]={
+    "global_hca_baseline":baseline_metrics,
+    "team_specific_hca":team_hca_metrics,
+    "spread_mae_change":team_hca_metrics.get("spread_mae",float("nan"))-baseline_metrics.get("spread_mae",float("nan")),
+    "total_mae_change":team_hca_metrics.get("total_mae",float("nan"))-baseline_metrics.get("total_mae",float("nan")),
+    "win_brier_change":team_hca_metrics.get("home_win_brier",float("nan"))-baseline_metrics.get("home_win_brier",float("nan")),
+    "mean_hca_change":team_hca_metrics.get("mean_estimated_home_court",float("nan"))-baseline_metrics.get("mean_estimated_home_court",float("nan")),
+}
+if not team_hca_predictions.empty:
+    team_hca_predictions.to_csv("data/processed/walk_forward_predictions_team_hca_experiment.csv",index=False)
 baseline_metrics=dict(metrics)
 metrics["venue_adjustment_experiment"]={
     "baseline_unadjusted_ratings":baseline_metrics,
