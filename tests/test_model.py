@@ -216,3 +216,37 @@ def test_home_court_estimate_uses_only_prior_non_neutral_games():
     assert estimate == pytest.approx(5.0)
     future = estimate_home_court_points(games, "2025-11-01", prior_games=0)
     assert future == pytest.approx(3.0)
+
+def test_schedule_venue_metadata_overrides_box_score_and_parses_flags():
+    from src.data import prepare_games
+    raw=sample_games()
+    first,second=raw.game_id.drop_duplicates().iloc[:2]
+    raw.loc[raw.game_id==first,"neutral_site"]=False
+    raw.loc[raw.game_id==second,"neutral_site"]=True
+    schedules=pd.DataFrame({"game_id":[first,second],"neutral_site":["Y","N"]})
+    prepared=prepare_games(raw,schedules)
+    assert prepared.loc[prepared.game_id==first,"neutral_site"].eq(True).all()
+    assert prepared.loc[prepared.game_id==second,"neutral_site"].eq(False).all()
+
+
+def test_backtest_audits_missing_neutral_site_flags_instead_of_assuming_home():
+    games=sample_games()
+    missing_id=games.game_id.iloc[0]
+    games.loc[games.game_id==missing_id,"neutral_site"]=pd.NA
+    table,audit=build_game_table(games,return_audit=True)
+    assert len(table)==3
+    assert audit["paired_games"]==4
+    assert audit["missing_venue_flag_games"]==1
+    assert audit["neutral_site_games"]==0
+    assert audit["non_neutral_games"]==3
+
+
+def test_backtest_separates_neutral_site_game_counts():
+    games=sample_games()
+    neutral_id=games.game_id.iloc[0]
+    games.loc[games.game_id==neutral_id,"neutral_site"]=True
+    table,audit=build_game_table(games,return_audit=True)
+    assert audit["neutral_site_games"]==1
+    assert audit["non_neutral_games"]==3
+    assert table.loc[table.game_id==neutral_id,"neutral"].item() is True
+
