@@ -51,7 +51,9 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
         side = d.is_home.astype(bool).astype(float) - d.is_away.astype(bool).astype(float)
         adjustment = side * float(venue_adjustment_points) / 2.0
         d.loc[non_neutral, "points"] = d.loc[non_neutral, "points"] - adjustment.loc[non_neutral]
-        d.loc[non_neutral, "opp_points"] = d.loc[non_neutral, "opp_points"] + adjustment.loc[non_neutral]\n    d["raw_off"] = 100 * d.points / d.poss_est\n    d["raw_def"] = 100 * d.opp_points / d.poss_est
+        d.loc[non_neutral, "opp_points"] = d.loc[non_neutral, "opp_points"] + adjustment.loc[non_neutral]
+    d["raw_off"] = 100 * d.points / d.poss_est
+    d["raw_def"] = 100 * d.opp_points / d.poss_est
     total = d.weight.sum()
     league_off = float((d.raw_off * d.weight).sum() / total)
     league_def = float((d.raw_def * d.weight).sum() / total)
