@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd
 
 from src.data import load_team_games, load_schedules, prepare_games
-from src.model import ratings_as_of, predict_matchup
+from src.model import ratings_as_of, predict_matchup, estimate_home_court_points
 
 AS_OF = pd.Timestamp("2026-12-11")
 AWAY_ALIASES = ("Tennessee Volunteers", "Tennessee")
@@ -53,7 +53,8 @@ def main():
 
     away = resolve_team(ratings, AWAY_ALIASES)
     home = resolve_team(ratings, HOME_ALIASES)
-    forecast = predict_matchup(ratings, away, home, neutral=False)
+    home_court = estimate_home_court_points(games, AS_OF)
+    forecast = predict_matchup(ratings, away, home, neutral=False, home_court_points=home_court)
 
     last_games = {}
     for team in (away, home):
@@ -66,7 +67,8 @@ def main():
     result = {
         "game": f"{away} at {home}",
         "as_of": str(AS_OF.date()),
-        "venue": "Purdue home court; home-court adjustment applied",
+        "venue": "Purdue home court; empirically estimated home-court adjustment applied",
+        "estimated_home_court_points": home_court,
         "data_through": str(data_dates.max().date()),
         "away_team": away,
         "home_team": home,
