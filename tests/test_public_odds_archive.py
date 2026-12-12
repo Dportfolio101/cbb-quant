@@ -30,7 +30,8 @@ def archive_rows():
             "moneyline_home_price": -140, "moneyline_away_price": 120,
         },
         {
-            "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
+            "event_id": "event-1", "commence_time": "2025-11-02T00:00:00Z", "game_date": "2025-11-01",
+            "home_team": "Alpha University Eagles", "away_team": "Beta College Bears",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_b", "bookmaker_title": "Book B",
             "spread": -2.5, "total": 144.5, "timestamp": "2025-11-01T23:50:00Z",
