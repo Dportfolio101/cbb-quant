@@ -1,6 +1,7 @@
-"""Compare walk-forward CBB forecasts with timestamped SportsDataHQ closing lines.
+"""Compare walk-forward CBB forecasts with historical sportsbook market lines.
 
-Usage:
+Examples:
+  python scripts/run_market_backtest.py --archive data/raw/market/public_ncaam_odds.csv
   python scripts/run_market_backtest.py --games path/to/games.parquet --odds path/to/game_odds.parquet
 """
 import argparse
@@ -13,24 +14,35 @@ import pandas as pd
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from src.market_backtest import load_sportsdatahq_closes, compare_to_closing_market
+from src.public_odds_archive import load_public_odds_archive
 
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--games",required=True,help="SportsDataHQ games CSV or Parquet")
-    parser.add_argument("--odds",required=True,help="SportsDataHQ game_odds CSV or Parquet")
+    source=parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive",help="Public canonical NCAAM odds CSV")
+    source.add_argument("--games",help="SportsDataHQ games CSV or Parquet")
+    parser.add_argument("--odds",help="SportsDataHQ game_odds CSV or Parquet (required with --games)")
     parser.add_argument("--forecasts",default="data/processed/walk_forward_predictions.csv")
     parser.add_argument("--output-dir",default="data/processed")
     args=parser.parse_args()
+    if args.games and not args.odds:
+        parser.error("--odds is required when using --games")
+    if args.odds and not args.games:
+        parser.error("--odds can only be used with --games")
+
     forecasts_path=Path(args.forecasts)
     if not forecasts_path.exists():
         raise SystemExit(f"Forecast file not found: {forecasts_path}. Run scripts/run_backtest.py first.")
     forecasts=pd.read_csv(forecasts_path)
-    closes=load_sportsdatahq_closes(args.games,args.odds)
-    matched,metrics=compare_to_closing_market(forecasts,closes)
+    if args.archive:
+        market_rows=load_public_odds_archive(args.archive)
+    else:
+        market_rows=load_sportsdatahq_closes(args.games,args.odds)
+    matched,metrics=compare_to_closing_market(forecasts,market_rows)
     out=Path(args.output_dir)
     out.mkdir(parents=True,exist_ok=True)
-    closes.to_parquet(out/"timestamped_market_closes.parquet",index=False)
+    market_rows.to_parquet(out/"timestamped_market_quotes.parquet",index=False)
     matched.to_csv(out/"market_matched_forecasts.csv",index=False)
     (out/"market_comparison_metrics.json").write_text(json.dumps(metrics,indent=2,default=str))
     print(json.dumps(metrics,indent=2,default=str))
