@@ -58,7 +58,7 @@ Then run the market comparison after generating walk-forward forecasts:
 python scripts/run_market_backtest.py --archive data/raw/market/public_ncaam_odds.csv
 ```
 
-The importer filters out post-tip quotes, selects the latest pregame row per event/book, preserves the quote timestamp and actual moneyline prices, and aggregates the median spread/total across books. Outputs use the existing `market_comparison_metrics.json` and matched-forecast CSV. The report identifies this source as `latest_pregame`; it is a market benchmark, not verified CLV or a profitability result. The downloader pins upstream commit `b8c207c4a663c7a4378ebd4b6f2a245549f05198` for reproducibility.
+The downloader also retrieves the source team-alias map. The importer uses it to map ESPN display names into the odds archive team namespace, omitting ambiguous aliases, filters out post-tip quotes, selects the latest pregame row per event/book, preserves the quote timestamp and actual moneyline prices, and aggregates the median spread/total across books. Outputs use the existing `market_comparison_metrics.json` and matched-forecast CSV. The report identifies this source as `latest_pregame`; it is a market benchmark, not verified CLV or a profitability result. The downloader pins upstream commit `b8c207c4a663c7a4378ebd4b6f2a245549f05198` for reproducibility.
 
 ## Timestamped sportsbook closing-line evaluation
 
