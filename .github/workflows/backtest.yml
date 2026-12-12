@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "scripts/run_backtest.py"
       - "scripts/run_d1_diagnostic.py"
+      - "scripts/run_hca_experiment.py"
       - "requirements.txt"
       - "README.md"
   pull_request:
@@ -73,6 +74,8 @@ jobs:
         run: python scripts/run_backtest.py
       - name: Run Division I-only diagnostic backtest
         run: python scripts/run_d1_diagnostic.py
+      - name: Compare global and team-specific HCA on Division I games
+        run: python scripts/run_hca_experiment.py
       - name: Upload backtest report
         uses: actions/upload-artifact@v4
         with:
