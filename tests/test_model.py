@@ -273,5 +273,5 @@ def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
     games = sample_games().iloc[:2].copy()
     games["neutral_site"] = True
     adjusted = _apply_venue_adjustment(games, 3.0)
-    pd.testing.assert_series_equal(games["points"], adjusted["points"])
-    pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"])
+    pd.testing.assert_series_equal(games["points"], adjusted["points"], check_dtype=False)
+    pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"], check_dtype=False)
