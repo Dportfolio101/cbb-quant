@@ -100,3 +100,13 @@ def test_backtest_groups_games_by_calendar_day():
     same_day=table[table.date.dt.date==pd.Timestamp("2025-11-01").date()]
     assert len(same_day)==2
     assert (same_day.date.dt.hour==0).all()
+
+def test_walk_forward_calibration_uses_only_prior_dates():
+    from src.backtest import walk_forward_backtest
+    forecasts,metrics=walk_forward_backtest(sample_games(),min_team_games=1,max_games=None)
+    first_date=forecasts.date.min()
+    first=forecasts[forecasts.date==first_date]
+    assert (first.calibration_offset==0).all()
+    assert first.calibrated_home_win_prob.between(0,1).all()
+    assert "calibrated_spread_mae" in metrics
+    assert "calibrated_home_win_brier" in metrics
