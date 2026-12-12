@@ -88,3 +88,15 @@ def test_walk_forward_reports_baseline_comparisons():
     assert "baseline_margin_error" in forecasts and "baseline_total_error" in forecasts
     assert metrics["baseline_spread_mae"]>=0 and metrics["baseline_total_mae"]>=0
     assert "spread_mae_improvement_pct" in metrics and "total_mae_improvement_pct" in metrics
+
+def test_backtest_groups_games_by_calendar_day():
+    from src.backtest import build_game_table
+    games=sample_games()
+    first=games.game_id.iloc[0]
+    second=games.game_id.iloc[2]
+    games.loc[games.game_id==first,"date"]=pd.Timestamp("2025-11-01 10:00")
+    games.loc[games.game_id==second,"date"]=pd.Timestamp("2025-11-01 21:30")
+    table=build_game_table(games)
+    same_day=table[table.date.dt.date==pd.Timestamp("2025-11-01").date()]
+    assert len(same_day)==2
+    assert (same_day.date.dt.hour==0).all()
