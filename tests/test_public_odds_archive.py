@@ -16,7 +16,7 @@ def archive_rows():
             "moneyline_home_price": -130, "moneyline_away_price": 110,
         },
         {
-            "event_id": "event-1", "commence_time": "2025-11-01T19:00:00Z",
+            "event_id": "event-1", "commence_time": "2025-11-02T00:00:00Z", "game_date": "2025-11-01",
             "home_team_canonical": "Alpha", "away_team_canonical": "Beta",
             "bookmaker": "book_a", "bookmaker_title": "Book A",
             "spread": -3.0, "total": 146.0, "timestamp": "2025-11-01T23:55:00Z",
