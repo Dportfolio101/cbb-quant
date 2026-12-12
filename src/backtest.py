@@ -88,4 +88,42 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge."}
+
+    def segment_summary(frame):
+        if frame.empty:
+            return {"games": 0}
+        sp=frame.margin_error.to_numpy(dtype=float)
+        tp=frame.total_error.to_numpy(dtype=float)
+        probs=frame.home_win_prob.clip(1e-6,1-1e-6).to_numpy(dtype=float)
+        outcomes=frame.home_win.to_numpy(dtype=float)
+        return {
+            "games":int(len(frame)),
+            "mean_predicted_home_margin":float(frame.pred_margin.mean()),
+            "mean_actual_home_margin":float(frame.actual_margin.mean()),
+            "mean_home_margin_residual":float((frame.actual_margin-frame.pred_margin).mean()),
+            "spread_mae":float(np.abs(sp).mean()),
+            "total_mae":float(np.abs(tp).mean()),
+            "actual_home_win_rate":float(outcomes.mean()),
+            "mean_predicted_home_win_probability":float(probs.mean()),
+            "home_win_brier":float(np.mean((probs-outcomes)**2)),
+        }
+
+    metrics["diagnostics"] = {
+        "venue": {
+            "non_neutral_home_games":segment_summary(result[~result.neutral.astype(bool)]),
+            "neutral_site_games":segment_summary(result[result.neutral.astype(bool)]),
+        },
+        "model_side": {
+            "home_favorites":segment_summary(result[result.pred_margin>0]),
+            "away_favorites":segment_summary(result[result.pred_margin<0]),
+            "pick_em":segment_summary(result[result.pred_margin==0]),
+        },
+        "home_margin_buckets": {},
+    }
+    absolute_margin=result.pred_margin.abs()
+    bucket_edges=[-np.inf,3,6,10,15,np.inf]
+    bucket_labels=["0_to_3","3_to_6","6_to_10","10_to_15","15_plus"]
+    bucketed=pd.cut(absolute_margin,bins=bucket_edges,labels=bucket_labels,right=False)
+    for label in bucket_labels:
+        metrics["diagnostics"]["home_margin_buckets"][label]=segment_summary(result[bucketed==label])
     return result,metrics
