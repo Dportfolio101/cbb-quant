@@ -66,6 +66,6 @@ jobs:
             data/processed/backtest_metrics.json
             data/processed/tennessee_purdue_forecast.json
             data/processed/walk_forward_predictions.csv
-            data/processed/walk_forward_predictions_baseline.csv
+            data/processed/walk_forward_predictions_four_factor_experiment.csv
           if-no-files-found: warn
           retention-days: 14
