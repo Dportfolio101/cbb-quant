@@ -4,6 +4,7 @@ from src.data import load_team_games,load_schedules,prepare_games,download_seaso
 from src.model import ratings_as_of,predict_matchup
 from src.backtest import walk_forward_backtest
 from src.markets import moneyline_ev,implied_probability
+from src.market_backtest import compare_to_closing_market
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -77,6 +78,10 @@ with backtest_tab:
     st.write("Every forecast uses only earlier dates; all games on a given date are held out together.")
     maximum=st.slider("Most recent games to evaluate",100,2000,500,100)
     minimum=st.slider("Minimum prior team games",1,10,3)
+    st.download_button("Download closing-lines CSV template",
+        "date,home,away,home_spread,total,home_moneyline,away_moneyline,provider\\n2026-12-01,Home Team,Away Team,-3.5,145.5,-150,130,Example Book\\n",
+        "cbb_closing_lines_template.csv","text/csv")
+    market_file=st.file_uploader("Optional: upload historical closing-lines CSV",type=["csv"],key="closing_lines")
     if st.button("Run walk-forward backtest",type="primary"):
         with st.spinner("Running evaluation..."):
             try:
@@ -93,6 +98,16 @@ with backtest_tab:
                     st.caption("Rolling spread calibration learns separate neutral-site and home-game offsets using completed earlier dates. Win probabilities remain uncalibrated. Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
                     st.json(metrics); st.dataframe(forecasts.tail(100),use_container_width=True,hide_index=True)
                     st.download_button("Download predictions CSV",forecasts.to_csv(index=False),"cbb_walk_forward_predictions.csv","text/csv")
+                    if market_file is not None:
+                        try:
+                            market_rows=pd.read_csv(market_file)
+                            matched,market_metrics=compare_to_closing_market(forecasts,market_rows)
+                            st.subheader("Closing-market benchmark")
+                            st.caption("Market lines are medianed across uploaded providers. home_spread must be the home team's handicap (home favorite = negative).")
+                            st.json(market_metrics)
+                            st.dataframe(matched[["date","home","away","pred_margin","home_spread","pred_total","total","home_win_prob","market_home_win_prob"]].tail(100),use_container_width=True,hide_index=True)
+                        except Exception as market_exc:
+                            st.error(f"Closing-market comparison failed: {market_exc}")
                     st.info("These are forecast diagnostics, not betting ROI or evidence of an edge.")
             except Exception as exc: st.error(f"Backtest failed: {exc}")
 with ev_tab:
