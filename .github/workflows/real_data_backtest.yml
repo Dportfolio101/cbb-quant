@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/real_data_backtest.yml"
-      - "src/backtest.py"
+      - "src/backtest.py"\n      - "src/model.py"\n      - "src/data.py"
       - "scripts/run_backtest.py"
       - "scripts/predict_tennessee_purdue.py"
   workflow_dispatch:
