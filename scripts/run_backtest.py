@@ -12,17 +12,17 @@ games=prepare_games(raw,schedules)
 if games.empty: raise SystemExit("No team-box Parquet data found in data/raw.")
 max_games=int(os.environ.get("MAX_GAMES","500"))
 min_team_games=int(os.environ.get("MIN_TEAM_GAMES","3"))
-predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
-baseline_predictions,baseline_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
+predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
+factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
 metrics["four_factor_comparison"]={
-    "baseline_without_four_factors":baseline_metrics,
-    "upgraded_with_four_factors":{k:v for k,v in metrics.items() if k!="four_factor_comparison"},
-    "spread_mae_change":metrics.get("spread_mae",float("nan"))-baseline_metrics.get("spread_mae",float("nan")),
-    "total_mae_change":metrics.get("total_mae",float("nan"))-baseline_metrics.get("total_mae",float("nan")),
-    "win_brier_change":metrics.get("home_win_brier",float("nan"))-baseline_metrics.get("home_win_brier",float("nan")),
+    "baseline_without_four_factors":metrics,
+    "experimental_with_four_factors":factor_metrics,
+    "spread_mae_change":factor_metrics.get("spread_mae",float("nan"))-metrics.get("spread_mae",float("nan")),
+    "total_mae_change":factor_metrics.get("total_mae",float("nan"))-metrics.get("total_mae",float("nan")),
+    "win_brier_change":factor_metrics.get("home_win_brier",float("nan"))-metrics.get("home_win_brier",float("nan")),
 }
-if not baseline_predictions.empty:
-    baseline_predictions.to_csv("data/processed/walk_forward_predictions_baseline.csv",index=False)
+if not factor_predictions.empty:
+    factor_predictions.to_csv("data/processed/walk_forward_predictions_four_factor_experiment.csv",index=False)
 Path("data/processed").mkdir(parents=True,exist_ok=True)
 if not predictions.empty: predictions.to_csv("data/processed/walk_forward_predictions.csv",index=False)
 Path("data/processed/backtest_metrics.json").write_text(json.dumps(metrics,indent=2,default=str))
