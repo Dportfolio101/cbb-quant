@@ -4,6 +4,8 @@ The archive contains timestamped bookmaker quotes, not an explicit final-close
 flag. We therefore select each bookmaker's latest quote at or before tipoff
 and label the result latest_pregame rather than claiming it is a confirmed close.
 """
+import json
+from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
@@ -77,3 +79,61 @@ def load_public_odds_archive(source):
     if out.empty:
         raise ValueError("No usable latest-pregame quotes remain after normalization.")
     return out
+
+
+def _team_key(value):
+    import re
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+
+def load_public_team_aliases(archive_source, aliases_source):
+    """Build a conservative ESPN-name -> odds-archive-canonical-name map.
+
+    The source alias dictionary maps many ESPN display-name variants to an
+    intermediate canonical label. A bridge learned from the odds archive's
+    own full-name/canonical-name pairs translates those labels into the odds
+    file's canonical namespace. Ambiguous bridges are intentionally omitted.
+    """
+    if isinstance(archive_source, pd.DataFrame):
+        archive = archive_source.copy()
+    else:
+        archive = pd.read_csv(
+            archive_source,
+            usecols=[
+                "home_team", "away_team",
+                "home_team_canonical", "away_team_canonical",
+            ],
+        )
+    if isinstance(aliases_source, dict):
+        aliases = aliases_source
+    else:
+        with Path(aliases_source).open("r", encoding="utf-8") as handle:
+            aliases = json.load(handle)
+    required = {
+        "home_team", "away_team",
+        "home_team_canonical", "away_team_canonical",
+    }
+    missing = required - set(archive.columns)
+    if missing:
+        raise ValueError("Archive team map missing columns: " + ", ".join(sorted(missing)))
+
+    bridge = defaultdict(set)
+    for side in ("home", "away"):
+        full_col = f"{side}_team"
+        canonical_col = f"{side}_team_canonical"
+        pairs = archive[[full_col, canonical_col]].dropna().drop_duplicates()
+        for full_name, canonical_name in pairs.itertuples(index=False, name=None):
+            intermediate = aliases.get(str(full_name).strip().lower())
+            if intermediate:
+                bridge[_team_key(intermediate)].add(str(canonical_name))
+
+    result = {}
+    for alias, intermediate in aliases.items():
+        candidates = bridge.get(_team_key(intermediate), set())
+        if len(candidates) == 1:
+            result[_team_key(alias)] = _team_key(next(iter(candidates)))
+    # Archive canonical names are valid aliases for themselves.
+    for column in ("home_team_canonical", "away_team_canonical"):
+        for canonical in archive[column].dropna().astype(str).unique():
+            result[_team_key(canonical)] = _team_key(canonical)
+    return result
