@@ -30,6 +30,8 @@ def _read_dates(path: str) -> list[str]:
     if date_col is None:
         raise ValueError("Dates file must contain date, game_date, or start_date.")
     values = pd.to_datetime(frame[date_col], errors="coerce", utc=True).dropna()
+    # DunkAPI date filters are US Eastern calendar dates.
+    values = values.dt.tz_convert("America/New_York")
     return sorted(values.dt.strftime("%Y-%m-%d").unique().tolist())
 
 
@@ -87,6 +89,10 @@ def main() -> None:
     for day in dates:
         raw_path = raw_dir / f"{day}.json"
         if raw_path.exists() and not args.refresh:
+            payload = json.loads(raw_path.read_text(encoding="utf-8"))
+            games, odds = normalize_dunkapi_payload(payload)
+            _append_csv(games, games_path, "game_id")
+            _append_csv(odds, odds_path, ["game_id", "bookmaker", "snapshot_type"])
             skipped_cached += 1
             continue
         if calls >= cap:
