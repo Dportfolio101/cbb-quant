@@ -37,3 +37,20 @@ GitHub Actions compiles the Python source and runs pytest on pushes and pull req
 ## Historical backtest automation
 
 GitHub Actions can run a reproducible chronological backtest on downloaded ESPN data. A push touching model code, the backtest runner, dependencies, or this README triggers the workflow. The default run downloads seasons from 2022 onward and evaluates up to the latest 30,000 eligible games (a broader multi-season window). The workflow now also runs on relevant pull requests, so expanded historical validation is required before merging model changes. The run uploads forecast-level CSVs and JSON metrics as a 30-day workflow artifact. You can also start it manually from **Actions → Historical walk-forward backtest → Run workflow**, choosing a start season and game limit. This workflow downloads data only to the temporary runner; raw datasets are not committed to the repository.
+
+## Timestamped sportsbook closing-line evaluation
+
+The market backtest supports the SportsDataHQ men's Division I college-basketball odds package. It contains per-book opening/closing lines and timestamped pregame captures, with historical coverage listed from 2013-14. The odds-only package is a separate purchase; the repository does not bundle or redistribute raw odds files.
+
+1. Obtain the SportsDataHQ college basketball Odds package and download its `games` and `game_odds` tables for the seasons being evaluated.
+2. Keep the supplied files outside Git (for example under `data/raw/market/`).
+3. Run the forecast backtest first, then run:
+   ```bash
+   python scripts/run_market_backtest.py --games data/raw/market/games.parquet --odds data/raw/market/game_odds.parquet
+   ```
+   CSV files are also accepted.
+4. The importer filters to rows explicitly marked `closing`, requires a valid UTC `captured_at`, joins by game_id, and aggregates sportsbook lines to a per-game median. The report retains the earliest/latest capture timestamps and number of books represented.
+
+Outputs are written to `data/processed/market_comparison_metrics.json`, `market_matched_forecasts.csv`, and `timestamped_market_closes.parquet`. The spread convention is the home team's handicap. Coverage and timestamp completeness must be audited before treating the matched sample as representative. A close-line benchmark does not by itself establish ROI or CLV; those require timestamped prices at the model's actual bet time, realistic limits, and vig-aware execution assumptions.
+
+Data source: [SportsDataHQ College Basketball Odds History](https://sportsdatahq.com/datasets/college-basketball-odds-history-dataset). The source describes its data as pregame-only, captured before tip-off, with UTC capture times. Review its current licence before use.
