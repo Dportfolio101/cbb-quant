@@ -1,71 +1,193 @@
-"""Opponent-adjusted team strength baseline with time decay and shrinkage."""
+"""Opponent-adjusted team strength and a pregame-only four-factor matchup layer."""
 import math
 import numpy as np
 import pandas as pd
-HOME_COURT_POINTS=3.0
-MARGIN_SD_PROVISIONAL=11.5
+
+HOME_COURT_POINTS = 3.0
+MARGIN_SD_PROVISIONAL = 11.5
+FOUR_FACTOR_BLEND = 0.25
+FOUR_FACTOR_RIDGE = 8.0
+FACTOR_NAMES = ("efg_pct", "tov_pct", "orb_pct", "ft_rate")
+
 
 def _cutoff(value):
-    ts=pd.Timestamp(value)
+    ts = pd.Timestamp(value)
     return ts.tz_convert(None) if ts.tzinfo is not None else ts
 
+
+def _weighted_ratio(numerator, denominator, weights, groups, teams):
+    n = (numerator * weights).groupby(groups).sum(min_count=1).reindex(teams)
+    den = (denominator * weights).groupby(groups).sum(min_count=1).reindex(teams)
+    return n / den.replace(0, np.nan)
+
+
 def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5):
-    if games.empty: return pd.DataFrame()
-    if half_life_days<=0 or prior_games<0: raise ValueError("Invalid decay or prior.")
-    cutoff=_cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
-    required=["date","team","opponent","points","opp_points","poss_est"]
-    missing=set(required)-set(games.columns)
-    if missing: raise ValueError("Missing model fields: "+", ".join(sorted(missing)))
-    d=games.loc[games.date<cutoff].dropna(subset=required).copy()
-    d=d[d.poss_est.between(45,90)&(d.points>=0)&(d.opp_points>=0)]
-    if d.empty: return pd.DataFrame()
-    d["team"]=d.team.astype(str); d["opponent"]=d.opponent.astype(str)
-    age=(cutoff-d.date).dt.total_seconds().div(86400).clip(lower=0)
-    d["weight"]=np.power(.5,age/float(half_life_days))
-    d["raw_off"]=100*d.points/d.poss_est; d["raw_def"]=100*d.opp_points/d.poss_est
-    total=d.weight.sum()
-    league_off=float((d.raw_off*d.weight).sum()/total); league_def=float((d.raw_def*d.weight).sum()/total)
-    teams=sorted(set(d.team)|set(d.opponent))
-    off=pd.Series(league_off,index=teams,dtype=float); deff=pd.Series(league_def,index=teams,dtype=float)
+    """Build ratings using games strictly before as_of; all factor rates are weighted."""
+    if games.empty:
+        return pd.DataFrame()
+    if half_life_days <= 0 or prior_games < 0:
+        raise ValueError("Invalid decay or prior.")
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    required = ["date", "team", "opponent", "points", "opp_points", "poss_est"]
+    missing = set(required) - set(games.columns)
+    if missing:
+        raise ValueError("Missing model fields: " + ", ".join(sorted(missing)))
+    d = games.loc[games.date < cutoff].dropna(subset=required).copy()
+    d = d[d.poss_est.between(45, 90) & (d.points >= 0) & (d.opp_points >= 0)]
+    if d.empty:
+        return pd.DataFrame()
+    d["team"] = d.team.astype(str)
+    d["opponent"] = d.opponent.astype(str)
+    age = (cutoff - d.date).dt.total_seconds().div(86400).clip(lower=0)
+    d["weight"] = np.power(0.5, age / float(half_life_days))
+    d["raw_off"] = 100 * d.points / d.poss_est
+    d["raw_def"] = 100 * d.opp_points / d.poss_est
+    total = d.weight.sum()
+    league_off = float((d.raw_off * d.weight).sum() / total)
+    league_def = float((d.raw_def * d.weight).sum() / total)
+    teams = sorted(set(d.team) | set(d.opponent))
+    off = pd.Series(league_off, index=teams, dtype=float)
+    deff = pd.Series(league_def, index=teams, dtype=float)
     for _ in range(20):
-        adj=d.raw_off-(d.opponent.map(deff).fillna(league_def).to_numpy()-league_def)
-        num=(pd.Series(adj,index=d.index)*d.weight).groupby(d.team).sum(); den=d.groupby("team").weight.sum()
-        no=(num+league_off*prior_games)/(den+prior_games)
-        # Defensive performance belongs to the team in the row; adjust for the opponent's offense.
-        adjd=d.raw_def-(d.opponent.map(off).fillna(league_off).to_numpy()-league_off)
-        numd=(pd.Series(adjd,index=d.index)*d.weight).groupby(d.team).sum(); dend=d.groupby("team").weight.sum()
-        nd=(numd+league_def*prior_games)/(dend+prior_games)
-        off=no.reindex(teams).fillna(league_off); deff=nd.reindex(teams).fillna(league_def)
-    pn=(d.poss_est*d.weight).groupby(d.team).sum(); pdn=d.groupby("team").weight.sum()
-    pace=(pn/pdn).reindex(teams).fillna(d.poss_est.mean())
-    counts=d.groupby("team").size().reindex(teams).fillna(0)
-    effective=d.groupby("team").weight.sum().reindex(teams).fillna(0)
+        adj = d.raw_off - (d.opponent.map(deff).fillna(league_def).to_numpy() - league_def)
+        num = (pd.Series(adj, index=d.index) * d.weight).groupby(d.team).sum()
+        den = d.groupby("team").weight.sum()
+        no = (num + league_off * prior_games) / (den + prior_games)
+        adjd = d.raw_def - (d.opponent.map(off).fillna(league_off).to_numpy() - league_off)
+        numd = (pd.Series(adjd, index=d.index) * d.weight).groupby(d.team).sum()
+        nd = (numd + league_def * prior_games) / (den + prior_games)
+        off = no.reindex(teams).fillna(league_off)
+        deff = nd.reindex(teams).fillna(league_def)
 
-    def weighted_ratio(numerator, denominator):
-        n=(numerator*d.weight).groupby(d.team).sum(min_count=1).reindex(teams)
-        den=(denominator*d.weight).groupby(d.team).sum(min_count=1).reindex(teams)
-        return n/den.replace(0,np.nan)
+    pn = (d.poss_est * d.weight).groupby(d.team).sum()
+    pdn = d.groupby("team").weight.sum()
+    pace = (pn / pdn).reindex(teams).fillna(d.poss_est.mean())
+    counts = d.groupby("team").size().reindex(teams).fillna(0)
+    effective = d.groupby("team").weight.sum().reindex(teams).fillna(0)
 
-    missing_rate=pd.Series(np.nan,index=teams,dtype=float)
-    efg=weighted_ratio(d.fgm+0.5*d.fg3m,d.fga) if {"fgm","fg3m","fga"}.issubset(d.columns) else missing_rate
-    tov_rate=weighted_ratio(d.tov,d.poss_est) if "tov" in d.columns else missing_rate
-    ft_rate=weighted_ratio(d.fta,d.fga) if {"fta","fga"}.issubset(d.columns) else missing_rate
-    return pd.DataFrame({"team":teams,"off_adj":off.to_numpy(),"def_adj":deff.to_numpy(),"pace":pace.to_numpy(),
-        "games":counts.astype(int).to_numpy(),"effective_games":effective.to_numpy(),
-        "efg_pct":efg.to_numpy(),"tov_pct":tov_rate.to_numpy(),"ft_rate":ft_rate.to_numpy()})
+    # Team offensive four factors.
+    factors = {}
+    if {"fgm", "fg3m", "fga"}.issubset(d.columns):
+        factors["efg_pct"] = _weighted_ratio(d.fgm + 0.5 * d.fg3m, d.fga, d.weight, d.team, teams)
+    if "tov" in d.columns:
+        factors["tov_pct"] = _weighted_ratio(d.tov, d.poss_est, d.weight, d.team, teams)
+    if {"orb", "dreb", "game_id"}.issubset(d.columns):
+        opp_dreb = d.set_index(["game_id", "team"]).dreb
+        keys = pd.MultiIndex.from_arrays([d.game_id, d.opponent])
+        allowed_dreb = opp_dreb.reindex(keys).to_numpy()
+        factors["orb_pct"] = _weighted_ratio(d.orb, d.orb + pd.Series(allowed_dreb, index=d.index), d.weight, d.team, teams)
+    if {"fta", "fga"}.issubset(d.columns):
+        factors["ft_rate"] = _weighted_ratio(d.fta, d.fga, d.weight, d.team, teams)
 
-def predict_matchup(ratings,away,home,neutral=False,home_court_points=HOME_COURT_POINTS,margin_sd=MARGIN_SD_PROVISIONAL):
-    if ratings.empty: raise ValueError("No historical games available before prediction date.")
-    if margin_sd<=0: raise ValueError("margin_sd must be positive.")
-    x=ratings.set_index("team")
-    if away not in x.index or home not in x.index: raise ValueError("One or both teams lack pregame ratings.")
-    a=x.loc[away]; h=x.loc[home]
-    pace=float(np.clip((a.pace+h.pace)/2,55,82))
-    league=float((ratings.off_adj.mean()+ratings.def_adj.mean())/2)
-    ae=float(np.clip(a.off_adj+h.def_adj-league,80,135))
-    he=float(np.clip(h.off_adj+a.def_adj-league,80,135))
-    base_away=pace*ae/100; base_home=pace*he/100
-    hca=0.0 if neutral else float(home_court_points)
-    ap=base_away-hca/2; hp=base_home+hca/2
-    margin=hp-ap; p=.5*(1+math.erf(margin/(float(margin_sd)*math.sqrt(2))))
-    return {"away_points":float(ap),"home_points":float(hp),"total":float(ap+hp),"home_margin":float(margin),"home_spread":float(-margin),"home_win_prob":float(p),"away_win_prob":float(1-p),"possessions":pace,"away_games":int(a.games),"home_games":int(h.games),"probability_status":"PROVISIONAL - not calibrated"}
+    # Defensive four-factor profile: opponents' offensive rates in games against this team.
+    for name, values in list(factors.items()):
+        opponent_values = values.reindex(d.opponent).to_numpy()
+        # Recompute the weighted opponent rate by grouping each opponent's box-score row
+        # under the team it faced. This avoids treating a team's own offense as its defense.
+        if name == "efg_pct" and {"fgm", "fg3m", "fga"}.issubset(d.columns):
+            num, den = d.fgm + 0.5 * d.fg3m, d.fga
+        elif name == "tov_pct" and "tov" in d.columns:
+            num, den = d.tov, d.poss_est
+        elif name == "orb_pct" and "orb" in d.columns and "dreb" in d.columns:
+            num, den = d.orb, d.orb + pd.Series(allowed_dreb, index=d.index)
+        elif name == "ft_rate" and {"fta", "fga"}.issubset(d.columns):
+            num, den = d.fta, d.fga
+        else:
+            continue
+        factors[name + "_allowed"] = _weighted_ratio(num, den, d.weight, d.opponent, teams)
+
+    result = pd.DataFrame({
+        "team": teams, "off_adj": off.to_numpy(), "def_adj": deff.to_numpy(),
+        "pace": pace.to_numpy(), "games": counts.astype(int).to_numpy(),
+        "effective_games": effective.to_numpy(),
+    })
+    for name, values in factors.items():
+        result[name] = values.to_numpy()
+    return result
+
+
+def _four_factor_efficiencies(ratings, away, home):
+    """Fit ridge regression on pregame team-games; return matchup-specific efficiencies."""
+    feature_columns = [f for f in FACTOR_NAMES if f in ratings.columns]
+    allowed_columns = [f + "_allowed" for f in feature_columns if f + "_allowed" in ratings.columns]
+    if len(feature_columns) != 4 or len(allowed_columns) != 4:
+        return None
+    # Factor model needs complete factor profiles for both sides and enough history.
+    x = ratings.set_index("team")
+    rows = ratings.dropna(subset=feature_columns + allowed_columns)
+    if len(rows) < 80:
+        return None
+    # The team-game training target is adjusted offensive efficiency. Defensive allowed
+    # columns describe the opponent quality faced, so use league-centered inputs.
+    cols = feature_columns + allowed_columns
+    matrix = rows[cols].to_numpy(dtype=float)
+    target = rows.off_adj.to_numpy(dtype=float)
+    means = matrix.mean(axis=0)
+    scales = matrix.std(axis=0)
+    scales[scales < 1e-8] = 1.0
+    z = (matrix - means) / scales
+    design = np.column_stack([np.ones(len(z)), z])
+    penalty = np.eye(design.shape[1]) * FOUR_FACTOR_RIDGE
+    penalty[0, 0] = 0.0
+    beta = np.linalg.solve(design.T @ design + penalty, design.T @ target)
+
+    def estimate(team, opponent):
+        values = []
+        for col in feature_columns:
+            values.append(float(x.loc[team, col]))
+        for col in allowed_columns:
+            values.append(float(x.loc[opponent, col]))
+        if not np.isfinite(values).all():
+            return None
+        row = (np.asarray(values) - means) / scales
+        return float(np.r_[1.0, row] @ beta)
+
+    away_eff = estimate(away, home)
+    home_eff = estimate(home, away)
+    if away_eff is None or home_eff is None:
+        return None
+    return away_eff, home_eff
+
+
+def predict_matchup(ratings, away, home, neutral=False,
+                    home_court_points=HOME_COURT_POINTS,
+                    margin_sd=MARGIN_SD_PROVISIONAL):
+    if ratings.empty:
+        raise ValueError("No historical games available before prediction date.")
+    if margin_sd <= 0:
+        raise ValueError("margin_sd must be positive.")
+    x = ratings.set_index("team")
+    if away not in x.index or home not in x.index:
+        raise ValueError("One or both teams lack pregame ratings.")
+    a, h = x.loc[away], x.loc[home]
+    pace = float(np.clip((a.pace + h.pace) / 2, 55, 82))
+    league = float((ratings.off_adj.mean() + ratings.def_adj.mean()) / 2)
+    away_base = float(np.clip(a.off_adj + h.def_adj - league, 80, 135))
+    home_base = float(np.clip(h.off_adj + a.def_adj - league, 80, 135))
+    factor = _four_factor_efficiencies(ratings, away, home)
+    if factor is not None:
+        away_factor, home_factor = factor
+        away_eff = (1 - FOUR_FACTOR_BLEND) * away_base + FOUR_FACTOR_BLEND * away_factor
+        home_eff = (1 - FOUR_FACTOR_BLEND) * home_base + FOUR_FACTOR_BLEND * home_factor
+    else:
+        away_factor = home_factor = None
+        away_eff, home_eff = away_base, home_base
+    away_eff = float(np.clip(away_eff, 80, 135))
+    home_eff = float(np.clip(home_eff, 80, 135))
+    base_away, base_home = pace * away_eff / 100, pace * home_eff / 100
+    hca = 0.0 if neutral else float(home_court_points)
+    ap, hp = base_away - hca / 2, base_home + hca / 2
+    margin = hp - ap
+    probability = 0.5 * (1 + math.erf(margin / (float(margin_sd) * math.sqrt(2))))
+    return {
+        "away_points": float(ap), "home_points": float(hp),
+        "total": float(ap + hp), "home_margin": float(margin),
+        "home_spread": float(-margin), "home_win_prob": float(probability),
+        "away_win_prob": float(1 - probability), "possessions": pace,
+        "away_games": int(a.games), "home_games": int(h.games),
+        "four_factor_model_used": factor is not None,
+        "four_factor_blend": FOUR_FACTOR_BLEND if factor is not None else 0.0,
+        "away_four_factor_efficiency": None if away_factor is None else float(away_factor),
+        "home_four_factor_efficiency": None if home_factor is None else float(home_factor),
+        "probability_status": "PROVISIONAL - not calibrated",
+    }
