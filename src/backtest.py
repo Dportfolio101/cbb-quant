@@ -11,14 +11,25 @@ def build_game_table(team_games,return_audit=False):
     rows=[]
     audit={"candidate_game_ids":int(team_games.game_id.nunique()),"paired_games":0,
            "missing_venue_flag_games":0,"neutral_site_games":0,"non_neutral_games":0,
-           "invalid_home_away_pairs":0}
+           "invalid_home_away_pairs":0,"date_mismatch_games":0,
+           "score_reciprocity_mismatch_games":0,"duplicate_team_rows":0}
     data=team_games.dropna(subset=["game_id","date","team","opponent","points","opp_points","poss_est"])
     for game_id,g in data.groupby("game_id",sort=False):
         h,a=g[g.is_home],g[g.is_away]
         if len(h)!=1 or len(a)!=1:
             audit["invalid_home_away_pairs"]+=1
             continue
+        if g.team.astype(str).duplicated().any():
+            audit["duplicate_team_rows"]+=1
+            continue
         h,a=h.iloc[0],a.iloc[0]
+        if pd.Timestamp(h.date).normalize()!=pd.Timestamp(a.date).normalize():
+            audit["date_mismatch_games"]+=1
+            continue
+        if not (np.isclose(float(h.points),float(a.opp_points)) and
+                np.isclose(float(a.points),float(h.opp_points))):
+            audit["score_reciprocity_mismatch_games"]+=1
+            continue
         if str(h.team)!=str(a.opponent) or str(a.team)!=str(h.opponent):
             if "team_id" not in g or "opponent_id" not in g:
                 audit["invalid_home_away_pairs"]+=1
