@@ -124,13 +124,15 @@ def prepare_market_closes(frame):
     return out
 
 
-def compare_to_closing_market(forecasts, market_rows):
+def compare_to_closing_market(forecasts, market_rows, team_aliases=None):
     if forecasts.empty: raise ValueError("No walk-forward forecasts to compare.")
     markets=prepare_market_closes(market_rows)
     if markets.empty: raise ValueError("No valid closing market rows after validation.")
     f=forecasts.copy()
     f["date"]=pd.to_datetime(f.date,errors="coerce").dt.normalize()
-    f["home_key"]=f.home.map(_team_key); f["away_key"]=f.away.map(_team_key)
+    aliases=team_aliases or {}
+    f["home_key"]=f.home.map(lambda value: aliases.get(_team_key(value),_team_key(value)))
+    f["away_key"]=f.away.map(lambda value: aliases.get(_team_key(value),_team_key(value)))
     if "game_id" in f and "game_id" in markets:
         f["game_id"]=f.game_id.astype(str)
         merged=f.merge(markets,on=["game_id","date","home_key","away_key"],how="inner",suffixes=("","_market"))
