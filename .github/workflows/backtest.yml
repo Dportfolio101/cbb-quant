@@ -78,6 +78,12 @@ jobs:
         run: python scripts/fetch_public_odds_archive.py
       - name: Benchmark forecasts against latest pregame market quotes
         run: python scripts/run_market_backtest.py --archive data/raw/market/public_ncaam_odds.csv
+      - name: Benchmark team-specific HCA experiment against the same market sample
+        run: >-
+          python scripts/run_market_backtest.py
+          --archive data/raw/market/public_ncaam_odds.csv
+          --forecasts data/processed/team_hca_adjusted_forecasts.csv
+          --output-dir data/processed/team_hca_market
       - name: Upload backtest report (exclude source market rows)
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,5 +93,7 @@ jobs:
             data/processed/**
             !data/processed/timestamped_market_quotes.parquet
             !data/processed/market_matched_forecasts.csv
+            !data/processed/team_hca_market/timestamped_market_quotes.parquet
+            !data/processed/team_hca_market/market_matched_forecasts.csv
           if-no-files-found: warn
           retention-days: 30
