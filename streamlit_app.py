@@ -73,8 +73,9 @@ with ratings_tab:
     if r.empty: st.info("No games available before that cutoff.")
     else:
         view=r.sort_values("off_adj",ascending=False).copy()
-        wab=estimate_wab(games,r,pd.Timestamp(through))
-        projected_wab=project_end_season_wab(games,future_schedule,r,pd.Timestamp(through))
+        d1_teams=conference_standings.team_display_name.astype(str).tolist() if not conference_standings.empty and "team_display_name" in conference_standings else None
+        wab=estimate_wab(games,r,pd.Timestamp(through),d1_teams=d1_teams)
+        projected_wab=project_end_season_wab(games,future_schedule,r,pd.Timestamp(through),d1_teams=d1_teams)
         if not wab.empty:
             st.subheader("Résumé context: estimated WAB")
             st.caption("CBB Quant estimate using its own 45th-ranked power rating as the bubble proxy. This is not official NCAA NET-based WAB. [Official NCAA WAB rankings](https://www.ncaa.com/rankings/basketball-men/d1/ncaa-mens-basketball-wab-ranking).")
