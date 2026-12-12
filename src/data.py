@@ -127,7 +127,18 @@ def load_schedules(data_dir=RAW_DIR):
             gid = cols.get("game_id") or cols.get("id")
             neutral = cols.get("neutral_site")
             if gid and neutral:
-                part = raw[[gid, neutral]].rename(columns={gid: "game_id", neutral: "neutral_site"})
+                selected = [gid, neutral]
+                rename = {gid: "game_id", neutral: "neutral_site"}
+                for source, target in [
+                    ("venue_id", "venue_id"), ("venue_full_name", "venue_name"),
+                    ("venue_address_city", "venue_city"), ("venue_address_state", "venue_state"),
+                    ("attendance", "attendance"), ("conference_competition", "conference_competition")
+                ]:
+                    col = cols.get(norm(source))
+                    if col and col not in selected:
+                        selected.append(col)
+                        rename[col] = target
+                part = raw[selected].rename(columns=rename)
                 frames.append(part)
         except Exception as exc:
             errors.append(f"{file.name}: {exc}")
@@ -178,7 +189,11 @@ def prepare_games(frame, schedules=None):
     if schedules is not None and not schedules.empty and "game_id" in data:
         # Schedule metadata is authoritative; discard any conflicting box-score flag.
         data = data.drop(columns=["neutral_site"], errors="ignore")
-        venue = schedules[["game_id", "neutral_site"]].drop_duplicates("game_id", keep="last").copy()
+        venue_columns = ["game_id", "neutral_site"] + [
+            col for col in ["venue_id", "venue_name", "venue_city", "venue_state", "attendance",
+                            "conference_competition"] if col in schedules.columns
+        ]
+        venue = schedules[venue_columns].drop_duplicates("game_id", keep="last").copy()
         venue["neutral_site"] = _parse_boolean_series(venue["neutral_site"])
         data = data.merge(venue, on="game_id", how="left", validate="many_to_one")
     elif "neutral_site" in data:
