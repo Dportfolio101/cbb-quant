@@ -332,3 +332,42 @@ def test_rolling_sd_probability_is_separate_and_reported():
     first_date = forecasts.date.min()
     first = forecasts[forecasts.date == first_date]
     assert first.rolling_sd.eq(11.5).all()
+
+
+
+def test_sportsdatahq_closing_import_preserves_game_ids_and_timestamps():
+    from src.market_backtest import load_sportsdatahq_closes, prepare_market_closes
+    games=pd.DataFrame([{
+        "game_id":401,"date":"2026-12-01T00:00:00Z","home":"Alpha","away":"Beta"
+    }])
+    odds=pd.DataFrame([
+        {"game_id":401,"bookmaker":"Book A","snapshot_type":"closing",
+         "captured_at":"2026-12-01T00:15:00Z","spread_home":-3.5,"total":145.5,
+         "ml_home":-150,"ml_away":130},
+        {"game_id":401,"bookmaker":"Book B","snapshot_type":"closing",
+         "captured_at":"2026-12-01T00:18:00Z","spread_home":-3.0,"total":146.0,
+         "ml_home":-145,"ml_away":125},
+        {"game_id":401,"bookmaker":"Book A","snapshot_type":"snapshot",
+         "captured_at":"2026-11-30T20:00:00Z","spread_home":-2.5,"total":144.0,
+         "ml_home":-130,"ml_away":110},
+    ])
+    closes=load_sportsdatahq_closes(games,odds)
+    assert len(closes)==2
+    assert set(closes.snapshot_type if "snapshot_type" in closes else ["closing"])=={"closing"}
+    assert closes.captured_at.notna().all()
+    assert set(closes.game_id)=={"401"}
+    prepared=prepare_market_closes(closes)
+    assert len(prepared)==1
+    assert prepared.iloc[0].home_spread==pytest.approx(-3.25)
+    assert prepared.iloc[0].total==pytest.approx(145.75)
+    assert prepared.iloc[0].provider_count==2
+    assert prepared.iloc[0].captured_at==pd.Timestamp("2026-12-01T00:18:00Z")
+
+
+def test_sportsdatahq_import_rejects_missing_timestamped_closing_rows():
+    from src.market_backtest import load_sportsdatahq_closes
+    games=pd.DataFrame([{"game_id":1,"date":"2026-12-01","home":"A","away":"B"}])
+    odds=pd.DataFrame([{"game_id":1,"bookmaker":"Book","snapshot_type":"closing",
+        "captured_at":None,"spread_home":-2.5,"total":140}])
+    with pytest.raises(ValueError,match="No closing rows|No timestamped"):
+        load_sportsdatahq_closes(games,odds)
