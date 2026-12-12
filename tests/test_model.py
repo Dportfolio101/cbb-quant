@@ -254,26 +254,24 @@ def test_backtest_separates_neutral_site_game_counts():
 
 
 
-def test_venue_neutral_rating_experiment_reduces_historical_home_offense_gap():
+def test_venue_adjustment_removes_home_court_points_from_non_neutral_games():
+    from src.model import _apply_venue_adjustment
+
     games = sample_games().iloc[:2].copy()
-    baseline = ratings_as_of(games, "2025-11-02", prior_games=0)
-    adjusted = ratings_as_of(
-        games, "2025-11-02", prior_games=0, venue_adjustment_points=3.0
-    )
-    base = baseline.set_index("team").off_adj
-    exp = adjusted.set_index("team").off_adj
-    assert abs(exp["Alpha"] - exp["Beta"]) < abs(base["Alpha"] - base["Beta"])
+    adjusted = _apply_venue_adjustment(games, 3.0)
+    home = adjusted.is_home.astype(bool)
+    away = adjusted.is_away.astype(bool)
+    assert (adjusted.loc[home, "points"] == games.loc[home, "points"] - 1.5).all()
+    assert (adjusted.loc[home, "opp_points"] == games.loc[home, "opp_points"] + 1.5).all()
+    assert (adjusted.loc[away, "points"] == games.loc[away, "points"] + 1.5).all()
+    assert (adjusted.loc[away, "opp_points"] == games.loc[away, "opp_points"] - 1.5).all()
 
 
 def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
+    from src.model import _apply_venue_adjustment
+
     games = sample_games().iloc[:2].copy()
     games["neutral_site"] = True
-    baseline = ratings_as_of(games, "2025-11-02", prior_games=0)
-    adjusted = ratings_as_of(
-        games, "2025-11-02", prior_games=0, venue_adjustment_points=3.0
-    )
-    pd.testing.assert_series_equal(
-        baseline.set_index("team").off_adj,
-        adjusted.set_index("team").off_adj,
-        check_names=False,
-    )
+    adjusted = _apply_venue_adjustment(games, 3.0)
+    pd.testing.assert_series_equal(games["points"], adjusted["points"])
+    pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"])
