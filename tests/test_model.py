@@ -322,3 +322,6 @@ def test_walk_forward_team_hca_mode_records_pregame_sample():
     assert metrics["team_specific_hca_enabled"] is True
     assert "hca_team_effective_games" in forecasts
     assert (forecasts.loc[forecasts.neutral, "estimated_home_court"] == 0).all()
+    non_neutral = forecasts.loc[~forecasts.neutral]
+    assert (non_neutral.estimated_home_court != non_neutral.baseline_margin).all() is False or len(non_neutral) == 0
+    assert (non_neutral.baseline_margin == non_neutral.estimated_home_court).all()
