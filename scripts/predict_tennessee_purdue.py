@@ -2,6 +2,10 @@
 import json
 import re
 from pathlib import Path
+import sys
+
+# Match the standalone backtest runner: make the repository root importable.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pandas as pd
 
