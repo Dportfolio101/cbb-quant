@@ -80,3 +80,11 @@ def test_weighted_four_factor_diagnostics():
     assert alpha.efg_pct==pytest.approx(.55)
     assert alpha.tov_pct==pytest.approx(10/68)
     assert alpha.ft_rate==pytest.approx(.20)
+
+def test_walk_forward_reports_baseline_comparisons():
+    from src.backtest import walk_forward_backtest
+    forecasts,metrics=walk_forward_backtest(sample_games(),min_team_games=1,max_games=None)
+    assert not forecasts.empty
+    assert "baseline_margin_error" in forecasts and "baseline_total_error" in forecasts
+    assert metrics["baseline_spread_mae"]>=0 and metrics["baseline_total_mae"]>=0
+    assert "spread_mae_improvement_pct" in metrics and "total_mae_improvement_pct" in metrics
