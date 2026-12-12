@@ -29,10 +29,18 @@ def _read_dates(path: str) -> list[str]:
     date_col = next((candidates[c] for c in ("date", "game_date", "start_date") if c in candidates), None)
     if date_col is None:
         raise ValueError("Dates file must contain date, game_date, or start_date.")
-    values = pd.to_datetime(frame[date_col], errors="coerce", utc=True).dropna()
-    # DunkAPI date filters are US Eastern calendar dates.
-    values = values.dt.tz_convert("America/New_York")
-    return sorted(values.dt.strftime("%Y-%m-%d").unique().tolist())
+    raw = frame[date_col].astype("string").str.strip()
+    # Preserve date-only schedule values as calendar dates. Only timestamped
+    # values are converted to DunkAPI's US-Eastern date convention.
+    date_only = raw.str.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", na=False)
+    normalized = raw[date_only].copy()
+    timed = pd.to_datetime(raw[~date_only], errors="coerce", utc=True).dropna()
+    if not timed.empty:
+        normalized = pd.concat([
+            normalized,
+            timed.dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+        ])
+    return sorted(normalized.dropna().unique().tolist())
 
 
 def _append_csv(frame: pd.DataFrame, path: Path, key: str) -> None:
