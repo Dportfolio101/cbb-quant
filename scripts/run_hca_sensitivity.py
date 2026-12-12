@@ -17,6 +17,7 @@ CONFIGS = [
     {"name": "slow_strong_shrink", "team_specific_hca": True, "team_hca_prior_games": 16, "team_hca_half_life_days": 730, "venue_adjustment_points": 0},
     {"name": "fast_light_shrink", "team_specific_hca": True, "team_hca_prior_games": 4, "team_hca_half_life_days": 180, "venue_adjustment_points": 0},
     {"name": "venue_neutralized_ratings", "team_specific_hca": True, "team_hca_prior_games": 8, "team_hca_half_life_days": 365, "venue_adjustment_points": 3.0},
+    {"name": "venue_specific_hca", "venue_specific_hca": True, "venue_hca_prior_games": 30, "venue_hca_half_life_days": 730, "venue_adjustment_points": 0},
 ]
 
 
@@ -51,6 +52,13 @@ def main():
     games = prepare_games(d1_raw, schedules)
     max_games = int(os.environ.get("HCA_SENSITIVITY_MAX_GAMES", "6000"))
     min_team_games = int(os.environ.get("MIN_TEAM_GAMES", "3"))
+    venue_coverage = {
+        "schedule_rows": int(len(schedules)),
+        "rows_with_venue_id": int(schedules.venue_id.notna().sum()) if "venue_id" in schedules else 0,
+        "unique_venue_ids": int(schedules.venue_id.nunique()) if "venue_id" in schedules else 0,
+        "d1_box_game_ids": int(d1_raw.game_id.nunique()),
+        "d1_game_ids_with_venue": int(d1_raw.game_id.isin(schedules.loc[schedules.venue_id.notna(), "game_id"]).sum()) if "venue_id" in schedules else 0,
+    }
 
     results = {}
     predictions = {}
@@ -87,12 +95,14 @@ def main():
         "experiment": "Team-specific HCA sensitivity: shrinkage, recency, and venue-neutralized ratings",
         "d1_teams_matched": int(d1_raw.team.nunique()),
         "max_games": max_games,
+        "venue_metadata_coverage": venue_coverage,
         "results": results,
         "paired_comparisons_vs_global_current": paired,
         "source_warnings": box_errors + schedule_errors + standings_errors,
         "caveats": [
             "Chronological diagnostics only; not ROI or evidence of a betting edge.",
             "The venue-neutralized ratings variant subtracts a fixed 3-point home/away scoring adjustment before ratings are built. It is a confounding diagnostic, not a claim that every venue is worth 3 points.",
+            "Venue-specific estimates are hierarchical residual estimates by ESPN venue_id, but may still confound arena effects with the resident home team. Missing venue IDs shrink to the global prior.",
             "Parameter selection on these same seasons can overfit. Any selected setting must be frozen and evaluated on a later untouched season or date window."
         ]
     }
