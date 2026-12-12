@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/real_data_backtest.yml"
+      - "src/backtest.py"
+      - "scripts/run_backtest.py"
   workflow_dispatch:
     inputs:
       start_year:
