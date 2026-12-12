@@ -49,7 +49,7 @@ def build_game_table(team_games,return_audit=False):
     table=pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
     return (table,audit) if return_audit else table
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,team_specific_hca=False):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,team_specific_hca=False,team_hca_prior_games=8.0,team_hca_half_life_days=365.0,team_hca_global_prior_games=200.0):
     table,venue_audit=build_game_table(team_games,return_audit=True)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too.","venue_data_quality":venue_audit}
     if max_games: table=table.tail(int(max_games)).copy()
@@ -86,7 +86,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             try:
                 neutral_pred=None
                 if team_specific_hca and not game.neutral:
-                    hca_detail=estimate_team_hca_from_residuals(past_home_residuals,game.home,date)
+                    hca_detail=estimate_team_hca_from_residuals(past_home_residuals,game.home,date,team_prior_games=team_hca_prior_games,half_life_days=team_hca_half_life_days,global_prior_games=team_hca_global_prior_games)
                     game_hca=hca_detail["points"]
                     neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,
                                                  home_court_points=0.0,use_four_factors=use_four_factors)
@@ -136,6 +136,10 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "venue_data_quality":venue_audit,
       "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge.",
       "team_specific_hca_enabled":bool(team_specific_hca),
+      "team_hca_prior_games":float(team_hca_prior_games),
+      "team_hca_half_life_days":float(team_hca_half_life_days),
+      "team_hca_global_prior_games":float(team_hca_global_prior_games),
+      "ratings_venue_adjustment_points":float(venue_adjustment_points),
       "mean_estimated_home_court":float(result.loc[~result.neutral.astype(bool), "estimated_home_court"].mean()) if (~result.neutral.astype(bool)).any() else 0.0}
 
     def segment_summary(frame):
