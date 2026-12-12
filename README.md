@@ -77,6 +77,12 @@ The market backtest supports the SportsDataHQ men's Division I college-basketbal
 
 Outputs are written to `data/processed/market_comparison_metrics.json`, `market_matched_forecasts.csv`, and `timestamped_market_quotes.parquet`. The historical GitHub Actions workflow now downloads this archive and runs the market comparison after the walk-forward forecasts; it excludes the raw quote and matched-market CSV files from uploaded artifacts, retaining only summary metrics. The spread convention is the home team's handicap. Coverage and timestamp completeness must be audited before treating the matched sample as representative. A close-line benchmark does not by itself establish ROI or CLV; those require timestamped prices at the model's actual bet time, realistic limits, and vig-aware execution assumptions.
 
+## Additional free historical market source (CBBD)
+
+[CollegeBasketballData.com](https://collegebasketballdata.com/api-tiers) documents a free API tier with 1,000 calls per month and a no-key/no-account CSV exporter. Its historical `/lines` endpoint covers 2013-present and returns up to 3,000 games per request, with provider-level spread, total, moneyline, and opening spread/total fields. A five-season pull should fit comfortably within the free API allowance if one request per season returns complete results.
+
+Important: the schema does **not** expose a capture timestamp or an explicit `closing` flag. Treat the non-opening `spread` and `overUnder` values as latest-recorded line candidates until their semantics and home-spread sign are verified against a known game. This is a useful independent historical market benchmark, but it is not a timestamped closing-line source and must not be used to claim CLV. The API requires a free bearer key; the web CSV exporter is documented as requiring no key or account.
+
 ## Free historical sportsbook odds (DunkAPI)
 
 The repository includes a DunkAPI collector for men's Division I closing odds. The free tier provides 500 monthly credits; daily slate queries cost 10 credits, so the collector defaults to at most 50 daily requests per run/monthly budget. It does not attempt to download the entire historical archive or exceed the free allowance.
