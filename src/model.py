@@ -151,7 +151,7 @@ def _four_factor_efficiencies(ratings, away, home):
 
 def predict_matchup(ratings, away, home, neutral=False,
                     home_court_points=HOME_COURT_POINTS,
-                    margin_sd=MARGIN_SD_PROVISIONAL):
+                    margin_sd=MARGIN_SD_PROVISIONAL, use_four_factors=True):
     if ratings.empty:
         raise ValueError("No historical games available before prediction date.")
     if margin_sd <= 0:
@@ -164,7 +164,7 @@ def predict_matchup(ratings, away, home, neutral=False,
     league = float((ratings.off_adj.mean() + ratings.def_adj.mean()) / 2)
     away_base = float(np.clip(a.off_adj + h.def_adj - league, 80, 135))
     home_base = float(np.clip(h.off_adj + a.def_adj - league, 80, 135))
-    factor = _four_factor_efficiencies(ratings, away, home)
+    factor = _four_factor_efficiencies(ratings, away, home) if use_four_factors else None
     if factor is not None:
         away_factor, home_factor = factor
         away_eff = (1 - FOUR_FACTOR_BLEND) * away_base + FOUR_FACTOR_BLEND * away_factor
