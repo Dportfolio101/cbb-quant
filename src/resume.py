@@ -1,0 +1,79 @@
+"""Résumé and conference context metrics; these are not score-projection inputs."""
+import math
+import numpy as np
+import pandas as pd
+
+
+def estimate_wab(team_games, ratings, as_of=None, bubble_rank=45,
+                 home_court_points=3.0, margin_sd=11.5):
+    """Estimate WAB using the model's 45th-ranked power profile as a bubble proxy.
+
+    This is explicitly NOT NCAA NET-based WAB. It compares actual wins with
+    the expected wins of a hypothetical bubble-quality team facing each team's
+    same opponents at the same home/away/neutral locations.
+    """
+    if team_games.empty or ratings.empty:
+        return pd.DataFrame()
+    cutoff = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.utcnow()
+    if cutoff.tzinfo is not None:
+        cutoff = cutoff.tz_convert(None)
+    d = team_games.loc[team_games.date < cutoff].copy()
+    required = {"team", "opponent", "points", "opp_points", "date"}
+    if not required.issubset(d.columns):
+        return pd.DataFrame()
+    power = ratings.copy()
+    power["net_rating"] = power.off_adj - power.def_adj
+    power = power.sort_values("net_rating", ascending=False).reset_index(drop=True)
+    if len(power) < bubble_rank:
+        return pd.DataFrame()
+    bubble_net = float(power.iloc[bubble_rank - 1].net_rating)
+    net = power.set_index("team").net_rating
+    d = d[d.opponent.isin(net.index)].copy()
+    d["opponent_net"] = d.opponent.map(net)
+    if "neutral_site" in d:
+        neutral = d.neutral_site.fillna(False).astype(bool)
+    else:
+        neutral = pd.Series(False, index=d.index)
+    if "is_home" in d and "is_away" in d:
+        venue = np.where(neutral, 0.0, np.where(d.is_home.astype(bool), home_court_points,
+                                               np.where(d.is_away.astype(bool), -home_court_points, 0.0)))
+    else:
+        venue = np.zeros(len(d))
+    expected_margin = (bubble_net - d.opponent_net.to_numpy()) * 0.70 + venue
+    z = expected_margin / (margin_sd * math.sqrt(2.0))
+    bubble_win_prob = np.array([0.5 * (1.0 + math.erf(float(v))) for v in z])
+    d["actual_win"] = (d.points > d.opp_points).astype(float)
+    d["bubble_expected_win"] = bubble_win_prob
+    result = d.groupby("team").agg(actual_wins=("actual_win", "sum"),
+                                    bubble_expected_wins=("bubble_expected_win", "sum"),
+                                    games=("actual_win", "size")).reset_index()
+    result["wab_estimate"] = result.actual_wins - result.bubble_expected_wins
+    result["bubble_power_rank"] = bubble_rank
+    result["wab_method"] = "CBB Quant estimate; model power-rank-45 proxy, not NCAA NET-based WAB"
+    return result.sort_values("wab_estimate", ascending=False).reset_index(drop=True)
+
+
+def conference_power_ratings(ratings, standings):
+    """Aggregate team power by ESPN conference and rank teams within conferences."""
+    if ratings.empty or standings.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    team_col = "team_display_name" if "team_display_name" in standings else "team_name"
+    conf_col = "group_name" if "group_name" in standings else "group_short_name"
+    if team_col not in standings or conf_col not in standings:
+        return pd.DataFrame(), pd.DataFrame()
+    mapping = standings[[team_col, conf_col]].dropna().drop_duplicates(team_col)
+    mapping = mapping.rename(columns={team_col: "team", conf_col: "conference"})
+    joined = ratings.merge(mapping, on="team", how="inner")
+    if joined.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    joined["net_rating"] = joined.off_adj - joined.def_adj
+    joined["conference_team_rank"] = joined.groupby("conference").net_rating.rank(
+        method="min", ascending=False).astype(int)
+    conf = joined.groupby("conference").agg(
+        teams=("team", "nunique"), mean_net_rating=("net_rating", "mean"),
+        top_five_mean_net=("net_rating", lambda x: x.nlargest(min(5, len(x))).mean()),
+        median_net_rating=("net_rating", "median")).reset_index()
+    conf["conference_power_rank"] = conf.mean_net_rating.rank(
+        method="min", ascending=False).astype(int)
+    return (conf.sort_values("conference_power_rank"),
+            joined.sort_values(["conference", "conference_team_rank"]))
