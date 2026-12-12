@@ -33,12 +33,13 @@ def test_neutral_games_never_receive_home_court_adjustment():
 def test_team_adjustment_is_capped_and_metrics_are_reproducible():
     forecasts = pd.DataFrame([
         {"date": "2025-11-01", "home": "A", "neutral": False, "pred_margin": 0, "actual_margin": 30},
+        {"date": "2025-11-01", "home": "B", "neutral": False, "pred_margin": 0, "actual_margin": -30},
         {"date": "2025-11-02", "home": "A", "neutral": False, "pred_margin": 0, "actual_margin": 0},
     ])
     adjusted, metrics = run_team_hca_residual_experiment(
-        forecasts, max_team_adjustment=1.0, bootstrap_iterations=100
+        forecasts, max_team_adjustment=0.25, bootstrap_iterations=100
     )
-    assert abs(adjusted.iloc[1].team_hca_residual_adjustment) <= 1.0
+    assert 0 < abs(adjusted.iloc[2].team_hca_residual_adjustment) <= 0.25
     assert metrics["date_cluster_bootstrap_95_ci_mae_change"] is not None
 
 
