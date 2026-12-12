@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "scripts/run_backtest.py"
       - "requirements.txt"
+      - "README.md"
   workflow_dispatch:
     inputs:
       start_year:
