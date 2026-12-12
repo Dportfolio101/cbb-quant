@@ -71,6 +71,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         history=team_games.loc[team_games.date<date]
         baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
         calibration_by_site={}
+        rolling_sd_by_site={}
         for neutral_flag in (False,True):
             prior=[item for item in past_residuals if item[2] is neutral_flag]
             if prior:
@@ -85,8 +86,8 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             calibration_by_site[neutral_flag]=offset
             # Separate variance-only probability experiment; use only prior dates.
             residual_values=[item[1] for item in prior]
-            rolling_sd_by_site = locals().get("rolling_sd_by_site", {})
-            rolling_sd_by_site[neutral_flag]=rolling_margin_sd(residual_values, prior_sd=MARGIN_SD_PROVISIONAL)
+            residual_weights=weights if prior else None
+            rolling_sd_by_site[neutral_flag]=rolling_margin_sd(residual_values, weights=residual_weights, prior_sd=MARGIN_SD_PROVISIONAL)
         day_residuals=[]
         for game in slate.itertuples(index=False):
             if game.home not in eligible or game.away not in eligible: continue
