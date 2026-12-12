@@ -1,6 +1,7 @@
 """Sensitivity tests for team-specific HCA shrinkage, recency, and rating venue confounding."""
 import json
 import os
+import numpy as np
 from pathlib import Path
 import sys
 
@@ -57,7 +58,7 @@ def main():
         "rows_with_venue_id": int(schedules.venue_id.notna().sum()) if "venue_id" in schedules else 0,
         "unique_venue_ids": int(schedules.venue_id.nunique()) if "venue_id" in schedules else 0,
         "d1_box_game_ids": int(d1_raw.game_id.nunique()),
-        "d1_game_ids_with_venue": int(d1_raw.game_id.isin(schedules.loc[schedules.venue_id.notna(), "game_id"]).sum()) if "venue_id" in schedules else 0,
+        "d1_game_ids_with_venue": int(d1_raw.loc[d1_raw.game_id.isin(schedules.loc[schedules.venue_id.notna(), "game_id"]), "game_id"].nunique()) if "venue_id" in schedules else 0,
     }
 
     results = {}
@@ -80,15 +81,35 @@ def main():
     paired = {}
     for name, frame in predictions.items():
         joined = base[["game_id", "margin_error", "neutral", "date"]].merge(
-            frame[["game_id", "margin_error"]], on="game_id", suffixes=("_global", "_candidate")
+            frame[["game_id", "margin_error"]], on="game_id", suffixes=("_global", "_candidate"),
+            validate="one_to_one"
         )
+        delta = joined.margin_error_candidate.abs().to_numpy() - joined.margin_error_global.abs().to_numpy()
+        rng = np.random.default_rng(20261212)
+        if len(delta):
+            boot = np.array([rng.choice(delta, size=len(delta), replace=True).mean()
+                             for _ in range(2000)])
+            ci = [float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))]
+        else:
+            ci = [None, None]
+        segments = {}
+        for neutral, label in [(False, "home"), (True, "neutral")]:
+            part = joined[joined.neutral == neutral]
+            segments[label] = {
+                "paired_games": int(len(part)),
+                "global_mae": float(part.margin_error_global.abs().mean()) if len(part) else None,
+                "candidate_mae": float(part.margin_error_candidate.abs().mean()) if len(part) else None,
+                "mae_change_candidate_minus_global": float(
+                    part.margin_error_candidate.abs().mean()-part.margin_error_global.abs().mean()
+                ) if len(part) else None,
+            }
         paired[name] = {
             "paired_games": int(len(joined)),
-            "global_mae_on_paired": float(joined.margin_error_global.abs().mean()),
-            "candidate_mae_on_paired": float(joined.margin_error_candidate.abs().mean()),
-            "mae_change_candidate_minus_global": float(
-                joined.margin_error_candidate.abs().mean()-joined.margin_error_global.abs().mean()
-            ),
+            "global_mae_on_paired": float(joined.margin_error_global.abs().mean()) if len(joined) else None,
+            "candidate_mae_on_paired": float(joined.margin_error_candidate.abs().mean()) if len(joined) else None,
+            "mae_change_candidate_minus_global": float(delta.mean()) if len(delta) else None,
+            "paired_bootstrap_95pct_ci_for_mae_change": ci,
+            "by_venue_type": segments,
         }
 
     report = {
