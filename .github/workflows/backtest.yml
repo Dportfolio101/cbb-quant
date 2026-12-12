@@ -19,6 +19,14 @@ on:
       - "scripts/run_backtest.py"
       - "scripts/run_d1_diagnostic.py"
       - "requirements.txt"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/run_backtest.py"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/backtest.yml"
   workflow_dispatch:
     inputs:
       start_year:
