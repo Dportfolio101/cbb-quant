@@ -68,3 +68,15 @@ def test_defensive_adjustment_is_assigned_to_defending_team():
     # Once opponent offense is accounted for, each defense faced opponents of known
     # offensive strength and should land on the same underlying 80-points-per-100 level.
     assert ratings.def_adj.max()-ratings.def_adj.min()<1e-8
+
+def test_weighted_four_factor_diagnostics():
+    rows=[]
+    for team,opp in [("Alpha","Beta"),("Beta","Alpha")]:
+        rows.append({"date":pd.Timestamp("2025-11-01"),"team":team,"opponent":opp,
+            "points":80,"opp_points":70,"poss_est":68.0,"fga":50,"fgm":25,
+            "fg3m":5,"fta":10,"tov":10})
+    ratings=ratings_as_of(pd.DataFrame(rows),"2025-11-02")
+    alpha=ratings.set_index("team").loc["Alpha"]
+    assert alpha.efg_pct==pytest.approx(.55)
+    assert alpha.tov_pct==pytest.approx(10/68)
+    assert alpha.ft_rate==pytest.approx(.20)
