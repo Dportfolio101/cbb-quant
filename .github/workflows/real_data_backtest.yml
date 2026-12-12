@@ -4,7 +4,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/real_data_backtest.yml"
-      - "src/backtest.py"\n      - "src/model.py"\n      - "src/data.py"\n      - "tests/test_model.py"
+      - "src/backtest.py"
+      - "src/model.py"
+      - "src/data.py"
+      - "tests/test_model.py"
       - "scripts/run_backtest.py"
       - "scripts/predict_tennessee_purdue.py"
   workflow_dispatch:
@@ -40,9 +43,11 @@ jobs:
           from src.data import download_seasons
           downloaded, missing = download_seasons(start_year=int(os.environ["START_YEAR"]), end_year=2027)
           print(f"Downloaded files: {len(downloaded)}")
-          print("\n".join(downloaded))
+          print("
+".join(downloaded))
           print(f"Unavailable release assets: {len(missing)}")
-          print("\n".join(missing))
+          print("
+".join(missing))
           if not any(name.startswith("team_box_") for name in downloaded):
               from pathlib import Path
               existing = list(Path("data/raw").glob("team_box_*.parquet"))
@@ -62,6 +67,7 @@ jobs:
           path: |
             data/processed/backtest_metrics.json
             data/processed/tennessee_purdue_forecast.json
-            data/processed/walk_forward_predictions.csv\n            data/processed/walk_forward_predictions_baseline.csv
+            data/processed/walk_forward_predictions.csv
+            data/processed/walk_forward_predictions_baseline.csv
           if-no-files-found: warn
           retention-days: 14
