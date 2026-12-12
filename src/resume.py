@@ -5,7 +5,7 @@ import pandas as pd
 
 
 def estimate_wab(team_games, ratings, as_of=None, bubble_rank=45,
-                 home_court_points=3.0, margin_sd=11.5):
+                 home_court_points=3.0, margin_sd=11.5, d1_teams=None):
     """Estimate WAB using the model's 45th-ranked power profile as a bubble proxy.
 
     This is explicitly NOT NCAA NET-based WAB. It compares actual wins with
@@ -18,6 +18,9 @@ def estimate_wab(team_games, ratings, as_of=None, bubble_rank=45,
     if cutoff.tzinfo is not None:
         cutoff = cutoff.tz_convert(None)
     d = team_games.loc[team_games.date < cutoff].copy()
+    if d1_teams is not None:
+        d1 = set(map(str, d1_teams))
+        d = d[d.team.astype(str).isin(d1) & d.opponent.astype(str).isin(d1)]
     if "season" in d and not d.empty:
         d = d[d.season == d.season.max()]
     elif not d.empty:
@@ -89,10 +92,10 @@ def conference_power_ratings(ratings, standings):
 
 
 def project_end_season_wab(team_games, future_schedule, ratings, as_of=None,
-                           bubble_rank=45, home_court_points=3.0, margin_sd=11.5):
+                           bubble_rank=45, home_court_points=3.0, margin_sd=11.5, d1_teams=None):
     """Project final WAB as current WAB plus remaining schedule expected-result value."""
     current = estimate_wab(team_games, ratings, as_of, bubble_rank,
-                           home_court_points, margin_sd)
+                           home_court_points, margin_sd, d1_teams)
     if current.empty:
         return pd.DataFrame()
     if future_schedule.empty:
@@ -105,6 +108,9 @@ def project_end_season_wab(team_games, future_schedule, ratings, as_of=None,
     future = future_schedule.copy()
     future["date"] = pd.to_datetime(future["date"], errors="coerce")
     future = future[future.date >= cutoff]
+    if d1_teams is not None:
+        d1 = set(map(str, d1_teams))
+        future = future[future.home_display_name.astype(str).isin(d1) & future.away_display_name.astype(str).isin(d1)]
     if "season" in future and "season" in team_games and not team_games.empty:
         current_season = team_games.loc[team_games.date < cutoff, "season"].max()
         future = future[future.season == current_season]
