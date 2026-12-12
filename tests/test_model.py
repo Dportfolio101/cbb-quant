@@ -131,3 +131,26 @@ def test_same_day_games_share_identical_pregame_calibration():
     same=forecasts[forecasts.date==same_day]
     assert len(same)==2
     assert same.calibration_offset.nunique()==1
+
+def test_closing_market_import_and_comparison():
+    from src.backtest import walk_forward_backtest
+    from src.market_backtest import prepare_market_closes,compare_to_closing_market
+    forecasts,_=walk_forward_backtest(sample_games(),min_team_games=1,max_games=None)
+    first=forecasts.iloc[0]
+    market=pd.DataFrame([
+        {"date":first.date,"home":first.home,"away":first.away,"home_spread":-2.5,
+         "total":145.5,"home_moneyline":-130,"away_moneyline":110,"provider":"Book A"},
+        {"date":first.date,"home":first.home,"away":first.away,"home_spread":-3.0,
+         "total":146.5,"home_moneyline":-125,"away_moneyline":105,"provider":"Book B"},
+    ])
+    normalized=prepare_market_closes(market)
+    assert len(normalized)==1
+    assert normalized.iloc[0].home_spread==pytest.approx(-2.75)
+    matched,metrics=compare_to_closing_market(forecasts,market)
+    assert len(matched)==1 and metrics["matched_games"]==1
+    assert "market_home_win_brier" in metrics
+
+def test_market_import_rejects_ambiguous_spread_schema():
+    from src.market_backtest import prepare_market_closes
+    with pytest.raises(ValueError,match="home_spread"):
+        prepare_market_closes(pd.DataFrame({"date":["2026-01-01"],"home":["A"],"away":["B"],"spread":[-2],"total":[140]}))
