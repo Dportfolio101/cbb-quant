@@ -7,6 +7,7 @@ on:
       - ".github/workflows/backtest.yml"
       - "src/**"
       - "scripts/run_backtest.py"
+      - "scripts/run_team_hca_experiment.py"
       - "requirements.txt"
       - "README.md"
   pull_request:
@@ -15,6 +16,7 @@ on:
       - ".github/workflows/backtest.yml"
       - "src/**"
       - "scripts/run_backtest.py"
+      - "scripts/run_team_hca_experiment.py"
       - "requirements.txt"
       - "README.md"
   workflow_dispatch:
@@ -70,6 +72,8 @@ jobs:
           PY
       - name: Run chronological backtests
         run: python scripts/run_backtest.py
+      - name: Evaluate prequential team-specific HCA experiment
+        run: python scripts/run_team_hca_experiment.py
       - name: Download public historical sportsbook quotes
         run: python scripts/fetch_public_odds_archive.py
       - name: Benchmark forecasts against latest pregame market quotes
