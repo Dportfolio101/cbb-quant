@@ -48,6 +48,8 @@ jobs:
               if not existing:
                   raise SystemExit("No team box score files were downloaded.")
           PY
+      - name: Generate Tennessee at Purdue pregame forecast
+        run: python scripts/predict_tennessee_purdue.py
       - name: Run chronological backtest
         env:
           MAX_GAMES: ${{ github.event.inputs.max_games || '500' }}
@@ -58,6 +60,7 @@ jobs:
           name: cbb-real-data-backtest
           path: |
             data/processed/backtest_metrics.json
+            data/processed/tennessee_purdue_forecast.json
             data/processed/walk_forward_predictions.csv
           if-no-files-found: warn
           retention-days: 14
