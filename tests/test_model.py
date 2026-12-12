@@ -88,6 +88,9 @@ def test_walk_forward_reports_baseline_comparisons():
     assert "baseline_margin_error" in forecasts and "baseline_total_error" in forecasts
     assert metrics["baseline_spread_mae"]>=0 and metrics["baseline_total_mae"]>=0
     assert "spread_mae_improvement_pct" in metrics and "total_mae_improvement_pct" in metrics
+    assert "venue" in metrics["diagnostics"]
+    assert "home_favorites" in metrics["diagnostics"]["model_side"]
+    assert sum(x["games"] for x in metrics["diagnostics"]["home_margin_buckets"].values()) == len(forecasts)
 
 def test_backtest_groups_games_by_calendar_day():
     from src.backtest import build_game_table
