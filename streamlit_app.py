@@ -3,7 +3,7 @@ import streamlit as st
 from src.data import load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons
 from src.model import ratings_as_of,predict_matchup,estimate_home_court_points
 from src.resume import estimate_wab,project_end_season_wab,conference_power_ratings
-from src.backtest import walk_forward_backtest
+from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
 
@@ -47,6 +47,7 @@ games=games.dropna(subset=list(required)); games=games[games.poss_est.between(45
 if games.empty: st.error("No usable rows after validation."); st.stop()
 latest=games.date.max(); teams=sorted(games.team.astype(str).unique())
 n_games=games.game_id.nunique() if "game_id" in games else 0
+paired_games,venue_audit=build_game_table(games,return_audit=True)
 st.caption(f"{len(games):,} team-game rows | {n_games:,} games | {len(teams)} teams | through {latest:%Y-%m-%d}")
 pred_tab,ratings_tab,backtest_tab,ev_tab,health_tab,method_tab=st.tabs(["Game Predictor","Team Ratings","Backtesting","Moneyline EV","Data Health","Methodology"])
 with pred_tab:
@@ -102,7 +103,7 @@ with ratings_tab:
 with backtest_tab:
     st.subheader("Chronological out-of-sample evaluation")
     st.write("Every forecast uses only earlier dates; all games on a given date are held out together.")
-    maximum=st.slider("Most recent games to evaluate",100,2000,500,100)
+    maximum=st.slider("Most recent games to evaluate",100,2000,1500,100)
     minimum=st.slider("Minimum prior team games",1,10,3)
     st.download_button("Download closing-lines CSV template",
         "date,home,away,home_spread,total,home_moneyline,away_moneyline,provider\\n2026-12-01,Home Team,Away Team,-3.5,145.5,-150,130,Example Book\\n",
@@ -154,7 +155,19 @@ with health_tab:
     st.subheader("Source data diagnostics")
     a,b,c,d=st.columns(4)
     a.metric("Team-game rows",f"{len(games):,}"); b.metric("Teams",f"{games.team.nunique():,}")
-    c.metric("Games",f"{n_games:,}"); d.metric("Neutral metadata",f"{games.neutral_site.notna().mean():.1%}" if "neutral_site" in games else "0%")
+    c.metric("Paired games",f"{venue_audit['paired_games']:,}")
+    known=venue_audit["neutral_site_games"]+venue_audit["non_neutral_games"]
+    d.metric("Known venue flags",f"{known/venue_audit['paired_games']:.1%}" if venue_audit["paired_games"] else "0%")
+    x,y,z=st.columns(3)
+    x.metric("Neutral-site games",f"{venue_audit['neutral_site_games']:,}")
+    y.metric("True home-court games",f"{venue_audit['non_neutral_games']:,}")
+    z.metric("Missing venue flags",f"{venue_audit['missing_venue_flag_games']:,}")
+    st.caption("Neutral-site games are forecast with zero home-court advantage and are calibrated separately from true home games. Games with unknown venue are excluded rather than incorrectly treated as home games.")
+    if not paired_games.empty:
+        monthly=paired_games.assign(month=paired_games.date.dt.to_period("M").astype(str)).groupby(["month","neutral"]).size().unstack(fill_value=0)
+        monthly=monthly.rename(columns={False:"Non-neutral home games",True:"Neutral-site games"})
+        st.subheader("Venue mix by month")
+        st.dataframe(monthly,use_container_width=True)
     if "source_file" in games:
         st.dataframe(games.groupby("source_file").agg(rows=("team","size"),teams=("team","nunique"),first_game=("date","min"),last_game=("date","max")).reset_index(),use_container_width=True,hide_index=True)
     st.write("Raw source columns"); st.code(", ".join(map(str,raw.columns)))
