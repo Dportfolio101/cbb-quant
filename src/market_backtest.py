@@ -90,6 +90,8 @@ def prepare_market_closes(frame):
         d[col]=pd.to_numeric(d[col],errors="coerce")
     if "captured_at" in d:
         d["captured_at"]=pd.to_datetime(d.captured_at,utc=True,errors="coerce")
+    if "captured_at" in d:
+        d["capture_earliest_utc"]=d["captured_at"]
     d["home_key"]=d.home.map(_team_key)
     d["away_key"]=d.away.map(_team_key)
     d=d.dropna(subset=["date","home_spread","total"])
