@@ -287,3 +287,26 @@ def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
     adjusted = _apply_venue_adjustment(games, 3.0)
     pd.testing.assert_series_equal(games["points"], adjusted["points"], check_dtype=False)
     pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"], check_dtype=False)
+
+
+
+def test_backtest_rejects_conflicting_neutral_flags_between_game_sides():
+    games = sample_games()
+    game_id = games.game_id.iloc[0]
+    games.loc[(games.game_id == game_id) & games.is_away, "neutral_site"] = True
+    table, audit = build_game_table(games, return_audit=True)
+    assert len(table) == 3
+    assert audit["paired_games"] == 4
+    assert audit["venue_flag_mismatch_games"] == 1
+    assert audit["missing_venue_flag_games"] == 0
+
+
+def test_backtest_requires_venue_flag_on_both_sides_of_paired_game():
+    games = sample_games()
+    game_id = games.game_id.iloc[0]
+    games["neutral_site"] = games["neutral_site"].astype("boolean")
+    games.loc[(games.game_id == game_id) & games.is_away, "neutral_site"] = pd.NA
+    table, audit = build_game_table(games, return_audit=True)
+    assert len(table) == 3
+    assert audit["missing_venue_flag_games"] == 1
+    assert audit["venue_flag_mismatch_games"] == 0
