@@ -10,7 +10,7 @@ def build_game_table(team_games,return_audit=False):
     if missing: raise ValueError("Backtest requires: "+", ".join(sorted(missing)))
     rows=[]
     audit={"candidate_game_ids":int(team_games.game_id.nunique()),"paired_games":0,
-           "missing_venue_flag_games":0,"neutral_site_games":0,"non_neutral_games":0,
+           "missing_venue_flag_games":0,"venue_flag_mismatch_games":0,"neutral_site_games":0,"non_neutral_games":0,
            "invalid_home_away_pairs":0,"date_mismatch_games":0,
            "score_reciprocity_mismatch_games":0,"duplicate_team_rows":0}
     data=team_games.dropna(subset=["game_id","date","team","opponent","points","opp_points","poss_est"])
@@ -38,11 +38,15 @@ def build_game_table(team_games,return_audit=False):
                 audit["invalid_home_away_pairs"]+=1
                 continue
         audit["paired_games"]+=1
-        neutral=h.get("neutral_site",pd.NA)
-        if pd.isna(neutral):
+        home_neutral=h.get("neutral_site",pd.NA)
+        away_neutral=a.get("neutral_site",pd.NA)
+        if pd.isna(home_neutral) or pd.isna(away_neutral):
             audit["missing_venue_flag_games"]+=1
             continue
-        neutral=bool(neutral)
+        if bool(home_neutral) != bool(away_neutral):
+            audit["venue_flag_mismatch_games"]+=1
+            continue
+        neutral=bool(home_neutral)
         audit["neutral_site_games" if neutral else "non_neutral_games"]+=1
         rows.append({"game_id":game_id,"date":pd.Timestamp(min(h.date,a.date)).normalize(),"home":str(h.team),"away":str(a.team),
                      "home_points":float(h.points),"away_points":float(a.points),"neutral":neutral})
