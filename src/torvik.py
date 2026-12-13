@@ -173,7 +173,7 @@ def normalize_current_torvik_frame(frame):
         "barthag": ("barthag", "qual_barthag"),
         "adj_o": ("adj_o", "qual_o", "adjo", "adjoe", "adj_oe", "adjusted_offensive_efficiency"),
         "adj_d": ("adj_d", "qual_d", "adjd", "adjde", "adj_de", "adjusted_defensive_efficiency"),
-        "tempo": ("adj_tempo", "adj_t", "adjt", "tempo"),
+        "tempo": ("adj_tempo", "adj_t", "adjt", "tempo", "adjusted_tempo"),
         "rank": ("rank", "rk", "barthag_rk"),
         "wab": ("wab",),
     }
