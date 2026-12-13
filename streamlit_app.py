@@ -103,8 +103,9 @@ def cached_torvik_archive(start_year):
     cache entry refreshes in the background. The initial cold start downloads
     the archive once; no dashboard button is required.
     """
+    archive_start_year = min(max(2015, int(start_year)), 2023)
     download_torvik_archives(
-        start_year=int(start_year), end_year=2023, weekly=True
+        start_year=archive_start_year, end_year=2023, weekly=True
     )
     return load_torvik_archive()
 
