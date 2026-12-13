@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from .backtest import build_game_table
-from .model import estimate_home_court_points
+from .model import estimate_home_court_points_by_team
 
 
 def _team_key(value):
@@ -50,7 +50,9 @@ def evaluate_torvik_backtest(team_games, archive, max_games=1500):
         snapshots[pd.Timestamp(snapshot_date).normalize()] = temp.drop_duplicates("_key", keep="last").set_index("_key")
     snapshot_dates = sorted(snapshots)
     rows, missing_team_rows, no_snapshot = [], 0, 0
-    for game in table.itertuples(index=False):
+    for snapshot_game_date, slate in table.groupby("date", sort=True):
+      hca_by_team = estimate_home_court_points_by_team(team_games, snapshot_game_date, slate.home.astype(str).unique().tolist())
+      for game in slate.itertuples(index=False):
         eligible_dates = [d for d in snapshot_dates if d < pd.Timestamp(game.date).normalize()]
         if not eligible_dates:
             no_snapshot += 1
@@ -70,7 +72,7 @@ def evaluate_torvik_backtest(team_games, archive, max_games=1500):
                        + archive.loc[archive.date == snap_date, "adj_d"].mean()) / 2)
         away_eff = float(np.clip(float(a.adj_o) + float(h.adj_d) - league, 80, 135))
         home_eff = float(np.clip(float(h.adj_o) + float(a.adj_d) - league, 80, 135))
-        hca = 0.0 if game.neutral else estimate_home_court_points(team_games, game.date, home_team=game.home)
+        hca = 0.0 if game.neutral else hca_by_team.get(str(game.home), 3.0)
         pred_away = pace * away_eff / 100 - hca / 2
         pred_home = pace * home_eff / 100 + hca / 2
         actual_margin = game.home_points - game.away_points
