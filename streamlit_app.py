@@ -101,18 +101,8 @@ def cached_standings():
 def cached_future_schedule():
     return load_schedule_games()
 
-@st.cache_data(ttl="24h", refresh_mode="background", show_spinner=False)
-def cached_torvik_archive(start_year):
-    """Refresh accessible historical Torvik snapshots automatically once per day.
-
-    Streamlit serves the last successful archive immediately while a stale
-    cache entry refreshes in the background. The initial cold start downloads
-    the archive once; no dashboard button is required.
-    """
-    archive_start_year = min(max(2015, int(start_year)), 2023)
-    download_torvik_archives(
-        start_year=archive_start_year, end_year=2023, weekly=True
-    )
+@st.cache_data(show_spinner=False)
+def cached_torvik_archive():
     return load_torvik_archive()
 
 @st.cache_data(show_spinner=False)
@@ -123,7 +113,7 @@ def cached_current_torvik(year):
 def cached_torvik_game_stats():
     return load_torvik_game_stats()
 
-initialize_data_if_needed()
+auto_sync_data()
 with st.status("Preparing the dashboard...", expanded=True) as startup:
     try:
         startup.write("1/4 Reading team box-score files...")
@@ -136,7 +126,7 @@ with st.status("Preparing the dashboard...", expanded=True) as startup:
         standings, standing_errors = cached_standings()
         future_schedule, future_errors = cached_future_schedule()
         try:
-            torvik_archive = cached_torvik_archive(start)
+            torvik_archive = cached_torvik_archive()
             torvik_archive_refresh_error = None
         except Exception as torvik_exc:
             # A Torvik source outage must never prevent the ESPN dashboard
