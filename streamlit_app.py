@@ -8,7 +8,7 @@ from src.resume import estimate_wab,project_end_season_wab,conference_power_rati
 from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
-from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, load_current_torvik_ratings
+from src.torvik import download_torvik_archives, download_cbbdata_torvik_archive, load_torvik_archive, torvik_ratings_as_of, load_current_torvik_ratings
 from src.torvik_backtest import evaluate_torvik_backtest
 from src.torvik_hca import load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
 
@@ -64,6 +64,16 @@ def auto_sync_data():
                 errors.append("Torvik archive gaps: " + "; ".join(torvik_missing[:5]))
         except Exception as exc:
             errors.append(f"Torvik archive: {type(exc).__name__}: {exc}")
+
+        sync.write("Refreshing the CBBData historical Torvik archive...")
+        try:
+            cbbdata_key = os.environ.get("CBD_API_KEY") or st.secrets.get("CBD_API_KEY", "")
+            cbbdata_frame, cbbdata_message = download_cbbdata_torvik_archive(
+                api_key=cbbdata_key or None
+            )
+            sync.write(cbbdata_message)
+        except Exception as exc:
+            errors.append(f"CBBData archive: {type(exc).__name__}: {exc}")
 
         sync.write(f"Refreshing current-season Torvik team ratings for {current_year}...")
         try:
