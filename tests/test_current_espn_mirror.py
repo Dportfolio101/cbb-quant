@@ -17,21 +17,28 @@ class FakeSession:
     def __init__(self):
         self.frames = {
             "team_seasons": pd.DataFrame([
-                {"season": 2027, "team_id": "1", "display_name": "Alpha University"},
-                {"season": 2027, "team_id": "2", "display_name": "Beta College"},
+                {"season": 2027, "team_id": str(i), "display_name": f"Team {i}"}
+                for i in range(300)
             ]),
             "team_box": pd.DataFrame([
-                {"season": 2027, "game_id": "g1", "team_id": "1", "opp_team_id": "2",
-                 "game_date": "2026-12-10", "home": True, "pts": 80, "opp_pts": 70,
-                 "fga": 60, "fta": 20, "oreb": 10, "tov": 11},
-                {"season": 2027, "game_id": "g1", "team_id": "2", "opp_team_id": "1",
-                 "game_date": "2026-12-10", "home": False, "pts": 70, "opp_pts": 80,
-                 "fga": 58, "fta": 18, "oreb": 8, "tov": 13},
+                {
+                    "season": 2027, "game_id": f"g{game}", "team_id": team_id,
+                    "opp_team_id": opp_id, "game_date": "2026-12-10",
+                    "home": is_home, "pts": pts, "opp_pts": opp_pts,
+                    "fga": 60, "fta": 20, "oreb": 10, "tov": 11
+                }
+                for game in range(250)
+                for team_id, opp_id, is_home, pts, opp_pts in [
+                    ("1", "2", True, 80, 70), ("2", "1", False, 70, 80)
+                ]
             ]),
             "games": pd.DataFrame([
-                {"season": 2027, "game_id": "g1", "game_date": "2026-12-10",
-                 "home_team_id": "1", "away_team_id": "2", "home_pts": 80,
-                 "away_pts": 70, "neutral_site": False}
+                {
+                    "season": 2027, "game_id": f"g{game}", "game_date": "2026-12-10",
+                    "home_team_id": "1", "away_team_id": "2", "home_pts": 80,
+                    "away_pts": 70, "neutral_site": False
+                }
+                for game in range(250)
             ]),
         }
 
@@ -48,8 +55,8 @@ def test_current_espn_mirror_download_creates_model_ready_files(tmp_path):
 
     boxes, errors = load_team_games(tmp_path)
     assert errors == []
-    assert set(boxes.team.dropna()) == {"Alpha University", "Beta College"}
-    assert set(boxes.opponent.dropna()) == {"Alpha University", "Beta College"}
+    assert set(boxes.team.dropna()) == {"Team 1", "Team 2"}
+    assert set(boxes.opponent.dropna()) == {"Team 1", "Team 2"}
     assert set(boxes.home_away) == {"true", "false"}
 
     schedules, errors = load_schedules(tmp_path)
@@ -58,5 +65,5 @@ def test_current_espn_mirror_download_creates_model_ready_files(tmp_path):
 
     future, errors = load_schedule_games(tmp_path)
     assert errors == []
-    assert future.loc[0, "home_display_name"] == "Alpha University"
-    assert future.loc[0, "away_display_name"] == "Beta College"
+    assert future.loc[0, "home_display_name"] == "Team 1"
+    assert future.loc[0, "away_display_name"] == "Team 2"
