@@ -78,7 +78,7 @@ def _normalize_archive(frame, snapshot_date=None):
         "barthag": ("barthag", "bar_thag"),
         "adj_o": ("adj_o", "adjo", "adj_oe"),
         "adj_d": ("adj_d", "adjd", "adj_de"),
-        "tempo": ("adj_tempo", "adj_t", "adjt", "tempo"),
+        "tempo": ("adj_tempo", "adj_t", "adjt", "tempo", "adjusted_tempo"),
         "rank": ("rank", "rk", "barthag_rk"),
         "wab": ("wab",),
     }
@@ -171,8 +171,8 @@ def normalize_current_torvik_frame(frame):
     aliases = {
         "team": ("team", "team_name"),
         "barthag": ("barthag", "qual_barthag"),
-        "adj_o": ("adj_o", "qual_o", "adjo", "adjoe", "adj_oe"),
-        "adj_d": ("adj_d", "qual_d", "adjd", "adjde", "adj_de"),
+        "adj_o": ("adj_o", "qual_o", "adjo", "adjoe", "adj_oe", "adjusted_offensive_efficiency"),
+        "adj_d": ("adj_d", "qual_d", "adjd", "adjde", "adj_de", "adjusted_defensive_efficiency"),
         "tempo": ("adj_tempo", "adj_t", "adjt", "tempo"),
         "rank": ("rank", "rk", "barthag_rk"),
         "wab": ("wab",),
@@ -186,6 +186,14 @@ def normalize_current_torvik_frame(frame):
     if not {"team", "adj_o", "adj_d"}.issubset(data.columns):
         raise ValueError("Torvik CSV must include team, adjusted offense (adjoe), and adjusted defense (adjde).")
     data["team"] = data["team"].astype("string").str.strip()
+    capture_col = "captured_at" if "captured_at" in data.columns else (
+        "capture_date" if "capture_date" in data.columns else None
+    )
+    if capture_col:
+        data["_capture_sort"] = pd.to_datetime(data[capture_col], errors="coerce", utc=True)
+        data = data.sort_values("_capture_sort").drop_duplicates("team", keep="last")
+        data["as_of_date"] = data["_capture_sort"]
+        data = data.drop(columns=["_capture_sort"])
     for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
         if col in data:
             data[col] = pd.to_numeric(data[col], errors="coerce")
