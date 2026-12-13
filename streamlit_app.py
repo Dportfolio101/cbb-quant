@@ -25,14 +25,8 @@ def auto_sync_data():
     current_year = int(now.year + (now.month >= 7))
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     marker = RAW_DIR / ".last_auto_sync"
-    required_current = [
-        RAW_DIR / f"team_box_{current_year}.parquet",
-        RAW_DIR / f"mbb_schedule_{current_year}.parquet",
-        RAW_DIR / f"torvik_current_{current_year}.csv",
-        RAW_DIR / f"torvik_daily_{current_year}.parquet",
-    ]
     fresh = False
-    if marker.exists() and all(path.exists() and path.stat().st_size > 0 for path in required_current):
+    if marker.exists():
         try:
             last = pd.Timestamp(marker.read_text().strip())
             fresh = (now - last).total_seconds() < 24 * 60 * 60
