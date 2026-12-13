@@ -4,66 +4,108 @@ The upstream archive contains daily snapshots (2014-15 onward). We only ever
 select snapshots strictly earlier than the requested prediction date.
 """
 from pathlib import Path
+import io
 import re
 import pandas as pd
 import requests
 
 RAW_DIR = Path("data/raw")
 BASE_URL = "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_year/full_{year}.csv"
-CURRENT_URL = "https://barttorvik.com/{year}_team_results.csv"
+# Public parquet mirror of Torvik's published ratings. It avoids the
+# JavaScript challenge/403 responses from barttorvik.com in hosted apps.
+MIRROR_BASE = "https://basketball-data.billmill.org/ncaam/torvik"
+CURRENT_PARQUET = MIRROR_BASE + "/team_results/season={year}/data.parquet"
+DAILY_PARQUET = MIRROR_BASE + "/ratings_daily/season={year}/data.parquet"
 USER_AGENT = "Mozilla/5.0 (compatible; CBBQuant/1.0)"
 
 
-def download_torvik_archives(start_year=2015, end_year=2023, data_dir=RAW_DIR,
-                              session=None, weekly=True):
-    """Download dated snapshots from the public archive, one per ISO week by default.
+def _read_mirror_parquet(url, session=None):
+    """Read a parquet file from the public college-basketball data mirror."""
+    client = session or requests.Session()
+    response = client.get(url, headers={"User-Agent": USER_AGENT}, timeout=120)
+    response.raise_for_status()
+    if not response.content:
+        raise ValueError(f"Empty parquet response from {url}")
+    return pd.read_parquet(io.BytesIO(response.content))
 
-    The upstream archive currently runs from 2014-11-13 through 2023-04-03.
-    Years are ending-season years; the selected range starts in the prior
-    calendar year to include the start of that college season.
+
+def _mirror_ratings_to_archive(frame):
+    """Normalize mirror daily ratings to the local archive schema."""
+    data = frame.copy()
+    data.columns = [re.sub(r"[^a-z0-9]+", "_", str(c).strip().lower()).strip("_")
+                    for c in data.columns]
+    aliases = {
+        "team": ("team", "team_name"),
+        "date": ("date", "as_of_date"),
+        "adj_o": ("adj_o", "adj_oe", "adjo"),
+        "adj_d": ("adj_d", "adj_de", "adjd"),
+        "tempo": ("tempo", "adj_tempo", "adj_t", "adjt"),
+        "barthag": ("barthag",),
+        "rank": ("rank", "rk", "barthag_rk"),
+        "wab": ("wab",),
+    }
+    rename = {}
+    for target, options in aliases.items():
+        source = next((name for name in options if name in data.columns), None)
+        if source:
+            rename[source] = target
+    data = data.rename(columns=rename)
+    required = {"team", "date", "adj_o", "adj_d"}
+    missing = required - set(data.columns)
+    if missing:
+        raise ValueError("Public Torvik mirror missing required columns: " +
+                         ", ".join(sorted(missing)))
+    if "tempo" not in data.columns:
+        data["tempo"] = pd.NA
+    data["date"] = pd.to_datetime(data["date"], errors="coerce", utc=True).dt.tz_convert(None)
+    data["team"] = data["team"].astype("string").str.strip()
+    for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
+        if col in data:
+            data[col] = pd.to_numeric(data[col], errors="coerce")
+    return data.dropna(subset=["team", "date", "adj_o", "adj_d"])
+
+
+def download_torvik_archives(start_year=2015, end_year=None, data_dir=RAW_DIR,
+                              session=None, weekly=False):
+    """Download dated Torvik snapshots from the public mirror, one parquet per season.
+
+    Mirror season years are ending years. Snapshots are stored individually so
+    the existing strict pregame as-of selector can prevent future leakage.
     """
     start_year = int(start_year)
-    end_year = min(int(end_year or 2023), 2023)
+    end_year = int(end_year or (pd.Timestamp.utcnow().year + 1))
+    if start_year < 2010 or end_year < start_year:
+        raise ValueError("Invalid Torvik archive season range.")
     dest = Path(data_dir)
     dest.mkdir(parents=True, exist_ok=True)
-    client = session or requests.Session()
-    response = client.get(
-        "https://api.github.com/repos/andreweatherman/toRvik-data/git/trees/main?recursive=1",
-        headers={"User-Agent": USER_AGENT}, timeout=60)
-    response.raise_for_status()
-    candidates = []
-    for item in response.json().get("tree", []):
-        path = item.get("path", "")
-        match = re.fullmatch(r"ratings/archive/by_date/ratings_archive_(\d{8})\.csv", path)
-        if not match:
+    downloaded, missing = [], []
+    for year in range(start_year, end_year + 1):
+        url = DAILY_PARQUET.format(year=year)
+        try:
+            daily = _mirror_ratings_to_archive(_read_mirror_parquet(url, session=session))
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 404:
+                missing.append(year)
+                continue
+            raise
+        if daily.empty:
+            missing.append(year)
             continue
-        stamp = pd.to_datetime(match.group(1), format="%Y%m%d", errors="coerce")
-        if pd.isna(stamp) or stamp.year < start_year - 1 or stamp.year > end_year:
-            continue
-        candidates.append((stamp, path))
-    candidates.sort()
-    if weekly:
-        by_week = {}
-        for stamp, path in candidates:
-            iso = stamp.isocalendar()
-            by_week[(iso.year, iso.week)] = (stamp, path)
-        candidates = sorted(by_week.values())
-    downloaded = []
-    for stamp, upstream_path in candidates:
-        filename = upstream_path.rsplit("/", 1)[-1]
-        local_path = dest / f"torvik_archive_{stamp:%Y%m%d}.csv"
-        if local_path.exists() and local_path.stat().st_size > 0:
-            continue
-        file_response = client.get(
-            "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_date/" + filename,
-            headers={"User-Agent": USER_AGENT}, timeout=60)
-        file_response.raise_for_status()
-        if file_response.content:
-            local_path.write_bytes(file_response.content)
-            downloaded.append(local_path.name)
-    available_years = {stamp.year for stamp, _ in candidates}
-    missing = [year for year in range(start_year, end_year + 1)
-               if year not in available_years]
+        snapshots = sorted(daily["date"].dropna().dt.normalize().unique())
+        if weekly:
+            selected = {}
+            for stamp in snapshots:
+                iso = pd.Timestamp(stamp).isocalendar()
+                selected[(iso.year, iso.week)] = stamp
+            snapshots = sorted(selected.values())
+        for stamp in snapshots:
+            snapshot_date = pd.Timestamp(stamp).normalize()
+            path = dest / f"torvik_archive_{snapshot_date:%Y%m%d}.csv"
+            frame = daily.loc[daily.date.dt.normalize() == snapshot_date].copy()
+            if frame.empty:
+                continue
+            frame.to_csv(path, index=False)
+            downloaded.append(path.name)
     return downloaded, missing
 
 
@@ -151,19 +193,20 @@ def torvik_ratings_as_of(archive, as_of):
 
 
 def download_current_torvik_ratings(year, data_dir=RAW_DIR, session=None):
-    """Download the current public T-Rank season table (not a historical snapshot)."""
+    """Download current-season T-Rank ratings from the public parquet mirror."""
     dest = Path(data_dir)
     dest.mkdir(parents=True, exist_ok=True)
     path = dest / f"torvik_current_{int(year)}.csv"
-    if path.exists() and path.stat().st_size > 0:
-        return path.name
-    client = session or requests.Session()
-    response = client.get(CURRENT_URL.format(year=int(year)),
-                          headers={"User-Agent": USER_AGENT}, timeout=60)
-    response.raise_for_status()
-    if not response.content:
-        raise ValueError("Torvik returned an empty current-ratings file.")
-    path.write_bytes(response.content)
+    frame = _read_mirror_parquet(CURRENT_PARQUET.format(year=int(year)), session=session)
+    frame.columns = [re.sub(r"[^a-z0-9]+", "_", str(c).strip().lower()).strip("_")
+                     for c in frame.columns]
+    frame = frame.rename(columns={
+        "adj_oe": "adj_o", "adj_de": "adj_d", "adj_tempo": "tempo",
+        "barthag_rk": "rank",
+    })
+    if not {"team", "adj_o", "adj_d"}.issubset(frame.columns):
+        raise ValueError("Public Torvik mirror is missing team, adjusted offense, or adjusted defense.")
+    frame.to_csv(path, index=False)
     return path.name
 
 
