@@ -8,6 +8,7 @@ from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
 from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, download_current_torvik_ratings, load_current_torvik_ratings
+from src.torvik_backtest import evaluate_torvik_backtest
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -228,6 +229,19 @@ with backtest_tab:
                     st.caption("Rolling calibration learns separate neutral-site and home-game margin offsets using completed earlier dates only. The calibrated win probability applies that prior-date residual offset with a provisional fixed margin standard deviation; compare its Brier score with the raw probability before relying on it. Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
                     st.json(metrics); st.dataframe(forecasts.tail(100),use_container_width=True,hide_index=True)
                     st.download_button("Download predictions CSV",forecasts.to_csv(index=False),"cbb_walk_forward_predictions.csv","text/csv")
+                    if not torvik_archive.empty:
+                        st.subheader("Independent Bart Torvik historical benchmark")
+                        with st.spinner("Evaluating archived Torvik ratings using pregame snapshots..."):
+                            torvik_forecasts, torvik_metrics = evaluate_torvik_backtest(games, torvik_archive, max_games=maximum)
+                        st.json(torvik_metrics)
+                        if not torvik_forecasts.empty:
+                            st.dataframe(torvik_forecasts.tail(50), use_container_width=True, hide_index=True)
+                            st.download_button("Download Torvik benchmark CSV", torvik_forecasts.to_csv(index=False),
+                                               "torvik_historical_benchmark.csv", "text/csv")
+                        else:
+                            st.warning(torvik_metrics.get("error", "No Torvik forecasts could be matched."))
+                    else:
+                        st.info("Download the dated Torvik archive from the sidebar to enable the independent Torvik backtest.")
                     if market_file is not None:
                         try:
                             market_rows=pd.read_csv(market_file)
