@@ -15,6 +15,7 @@ with st.sidebar:
     st.header("Model settings")
     st.caption("Raw data is downloaded from SportsDataverse and stored in this app instance; it is not committed to Git.")
     start=st.selectbox("First season to download",list(range(2015,2027)),index=7,help="2022 onward is the recommended fast-start range. Older seasons take longer to download.")
+    st.caption(f"Available local data files: {len(list(RAW_DIR.glob('*.parquet')))}")
     if st.button("Download / update historical data",type="primary",use_container_width=True):
         with st.spinner("Downloading team box scores and schedules..."):
             try:
