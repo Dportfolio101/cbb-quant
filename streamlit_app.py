@@ -82,31 +82,31 @@ def auto_sync_data():
             st.info("The dashboard will continue using previously cached data where available and retry the sync in about one hour.")
         else:
             sync.update(label="All CBB data sources synchronized", state="complete")
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_team_games():
     return load_team_games()
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_schedules():
     return load_schedules()
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_standings():
     return load_standings()
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_future_schedule():
     return load_schedule_games()
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_torvik_archive():
     return load_torvik_archive()
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_current_torvik(year):
     return load_current_torvik_ratings(year)
 
-@st.cache_data(show_spinner=False)
+@st.cache_resource(show_spinner=False)
 def cached_torvik_game_stats():
     return load_torvik_game_stats()
 
@@ -137,6 +137,8 @@ with st.status("Preparing the dashboard...", expanded=True) as startup:
         if not conference_standings.empty and "season" in conference_standings:
             conference_standings = conference_standings[conference_standings.season == conference_standings.season.max()]
         games = prepare_games(raw, schedules)
+        # Release the full raw frame immediately; downstream views use the prepared frame.
+        del raw
         errors = team_errors + schedule_errors + standing_errors + future_errors
         startup.update(label="Dashboard data loaded.", state="complete", expanded=False)
     except Exception as exc:
@@ -212,11 +214,11 @@ with ratings_tab:
             if pd.notna(latest_torvik_fetch):
                 st.caption(f"Mirror's ratings data-through date: {latest_torvik_fetch:%Y-%m-%d}.")
         rank_col = "rank" if "rank" in current_torvik.columns else "barthag"
-        st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).round(3), width='stretch', hide_index=True)
+        st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).copy(), width='stretch', hide_index=True)
     if not torvik_snapshot.empty:
         st.subheader("Free external benchmark: Bart Torvik T-Rank archive")
         st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
-        st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).round(3) if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).round(3), width='stretch', hide_index=True)
+        st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).copy() if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).copy(), width='stretch', hide_index=True)
     else:
         st.info("No local Torvik archive found for this date yet. The automatic daily sync is responsible for loading the date-stamped T-Rank history.")
     if r.empty: st.info("No games available before that cutoff.")
