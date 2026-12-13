@@ -148,7 +148,7 @@ with pred_tab:
     game_date=c3.date_input("Game date",latest.date()+pd.Timedelta(days=1))
     neutral=st.checkbox("Neutral-site game",False)
     ratings=ratings_as_of(games,pd.Timestamp(game_date))
-    estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date))
+    estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date),home_team=home)
     try:
         f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=estimated_hca)
         a,b,c,d=st.columns(4)
