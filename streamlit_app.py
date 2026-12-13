@@ -134,7 +134,8 @@ if missing:
 games=games.dropna(subset=list(required)); games=games[games.poss_est.between(45,90)]
 if games.empty: st.error("No usable rows after validation."); st.stop()
 latest=games.date.max(); teams=sorted(games.team.astype(str).unique())
-current_season_year=int(latest.year + (latest.month >= 7))
+current_clock=pd.Timestamp.utcnow()
+current_season_year=int(current_clock.year + (current_clock.month >= 7))
 current_torvik=cached_current_torvik(current_season_year)
 n_games=games.game_id.nunique() if "game_id" in games else 0
 st.caption(f"{len(games):,} team-game rows | {n_games:,} games | {len(teams)} teams | through {latest:%Y-%m-%d}")
