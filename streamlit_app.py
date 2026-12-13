@@ -16,7 +16,7 @@ st.title("🏀 CBB Quant")
 st.caption("NCAA men's basketball projections and quantitative betting research")
 with st.sidebar:
     st.header("Model settings")
-    st.caption("CBB Quant automatically syncs its data sources. No manual downloads or CSV uploads are required.")
+    st.caption("Torvik ratings and game-history data sync automatically. No manual Torvik CSV or season download is required.")
     st.caption(f"Cached data files: {len(list(RAW_DIR.glob('*.parquet')))}")
     st.caption("Historical ESPN and Torvik data: 2015 onward. Current-season data refreshes daily.")
 def auto_sync_data():
