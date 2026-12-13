@@ -26,7 +26,8 @@ def test_torvik_backtest_uses_strictly_prior_snapshot_and_matches_names():
 
 def test_torvik_backtest_reports_unmatched_teams():
     archive = pd.DataFrame([
-        {"date":pd.Timestamp("2023-01-09"),"team":"Other","adj_o":110,"adj_d":95,"tempo":68}
+        {"date":pd.Timestamp("2023-01-09"),"team":"Other","adj_o":110,"adj_d":95,"tempo":68},
+        {"date":pd.Timestamp("2023-01-10"),"team":"Other","adj_o":110,"adj_d":95,"tempo":68}
     ])
     forecasts, metrics = evaluate_torvik_backtest(_team_games(), archive)
     assert forecasts.empty
