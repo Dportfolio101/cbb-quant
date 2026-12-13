@@ -69,7 +69,29 @@ def main():
             })
 
     if not candidates:
-        raise SystemExit("Grid search produced no valid Torvik-covered forecasts.")
+        # Missing dated coverage is a data limitation, not a reason to discard
+        # the completed baseline backtest. Emit an explicit diagnostic artifact.
+        output = {
+            "status": "skipped_no_torvik_coverage",
+            "method": "No candidate had games with both teams matched to a dated Torvik snapshot strictly before tipoff.",
+            "archive_rows": int(len(archive)),
+            "archive_teams": int(archive.team.nunique()) if "team" in archive else 0,
+            "archive_start": str(archive.date.min()) if "date" in archive else None,
+            "archive_end": str(archive.date.max()) if "date" in archive else None,
+            "candidate_results": [],
+            "warning": "No Torvik or four-factor candidate was evaluated. Do not infer a model improvement or change production defaults. Restore dated, point-in-time Torvik coverage before retrying.",
+        }
+        Path("data/processed").mkdir(parents=True, exist_ok=True)
+        Path("data/processed/model_grid_search.json").write_text(json.dumps(output, indent=2))
+        pd.DataFrame([{
+            "status": output["status"],
+            "archive_rows": output["archive_rows"],
+            "archive_teams": output["archive_teams"],
+            "archive_start": output["archive_start"],
+            "archive_end": output["archive_end"],
+        }]).to_csv("data/processed/model_grid_search.csv", index=False)
+        print(json.dumps(output, indent=2), flush=True)
+        return
 
     # Compare exactly the same game IDs for every candidate. This prevents
     # differences in archive coverage from influencing model selection.
