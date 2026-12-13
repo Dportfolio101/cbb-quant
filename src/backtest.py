@@ -83,6 +83,9 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         day_residuals=[]
         day_team_residuals=[]
         requested_home_teams=slate.home.astype(str).unique().tolist()
+        raw_hca_by_team=estimate_home_court_points_by_team(
+            team_games,date,requested_home_teams
+        )
         if len(past_team_residuals) >= 100:
             residual_frame=pd.DataFrame(past_team_residuals,columns=["date","team","venue","residual"])
             hca_by_team=estimate_home_court_from_residuals(
@@ -93,12 +96,11 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         else:
             # Warm-up fallback: retain the historical split estimate until enough
             # genuinely pregame model residuals have accumulated.
-            hca_by_team=estimate_home_court_points_by_team(
-                team_games,date,requested_home_teams
-            )
+            hca_by_team=raw_hca_by_team
             hca_method="historical_split_warmup"
         for game in slate.itertuples(index=False):
             estimated_hca=hca_by_team.get(str(game.home),3.0)
+            raw_hca=raw_hca_by_team.get(str(game.home),3.0)
             if game.home not in eligible or game.away not in eligible: continue
             try:
                 pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
@@ -113,7 +115,8 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
               "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
-              "hca_estimation_method":hca_method,
+              "hca_estimation_method":hca_method,"raw_split_hca":raw_hca,
+              "raw_split_margin_error":(neutral_pred["home_margin"]+(0.0 if game.neutral else raw_hca))-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
@@ -146,6 +149,19 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "home_win_log_loss":float(-np.mean(y*np.log(p)+(1-y)*np.log(1-p))),
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "venue_data_quality":venue_audit,
+      "home_court_comparison": {
+        "residual_based_spread_mae": spread_mae,
+        "raw_historical_split_spread_mae": float(np.abs(result.raw_split_margin_error.to_numpy(dtype=float)).mean()),
+        "spread_mae_improvement_pct_vs_raw_split": float(100 * (
+            np.abs(result.raw_split_margin_error.to_numpy(dtype=float)).mean() - spread_mae
+        ) / np.abs(result.raw_split_margin_error.to_numpy(dtype=float)).mean())
+        if np.abs(result.raw_split_margin_error.to_numpy(dtype=float)).mean() else None,
+        "estimation_method_counts": {
+            str(key): int(value) for key, value in result.hca_estimation_method.value_counts().items()
+        },
+        "mean_residual_based_hca": float(result.estimated_home_court.mean()),
+        "mean_raw_split_hca": float(result.raw_split_hca.mean()),
+      },
       "note":"Chronological diagnostics only; fixed margin SD is provisional. Not ROI or evidence of a betting edge."}
 
     def segment_summary(frame):
