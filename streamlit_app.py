@@ -274,7 +274,14 @@ with backtest_tab:
                     e,f=st.columns(2)
                     e.metric("Rolling calibrated spread MAE",f"{metrics['calibrated_spread_mae']:.2f}")
                     f.metric("Rolling calibrated win Brier",f"{metrics['calibrated_home_win_brier']:.4f}")
-                    st.caption("Rolling calibration learns separate neutral-site and home-game margin offsets using completed earlier dates only. The calibrated win probability applies that prior-date residual offset with a provisional fixed margin standard deviation; compare its Brier score with the raw probability before relying on it. Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
+                    hca_comparison=metrics.get("home_court_comparison",{})
+                    g,h=st.columns(2)
+                    g.metric("Selected HCA spread MAE",f"{hca_comparison.get('walk_forward_selected_hca_spread_mae',metrics['spread_mae']):.2f}")
+                    raw_hca_mae=hca_comparison.get("raw_historical_split_spread_mae")
+                    hca_delta=hca_comparison.get("spread_mae_improvement_pct_vs_raw_split")
+                    h.metric("Raw-split HCA spread MAE",f"{raw_hca_mae:.2f}" if raw_hca_mae is not None else "N/A",
+                             delta=f"{hca_delta:+.1f}% selected vs raw" if hca_delta is not None else None)
+                    st.caption("The HCA comparison uses identical held-out games and neutral-court predictions, changing only the home-court estimate. The selected method uses opponent-adjusted residual HCA after its warm-up period; raw historical home/away splits are shown as the benchmark. Overall baselines: team-specific estimated HCA only (0 on neutral sites) for margin, and twice the historical average team score before each game date for total. Rolling calibration uses completed earlier dates only; win probabilities remain provisional until independently calibrated.")
                     st.json(metrics); st.dataframe(forecasts.tail(100),width='stretch',hide_index=True)
                     st.download_button("Download predictions CSV",forecasts.to_csv(index=False),"cbb_walk_forward_predictions.csv","text/csv")
                     if not torvik_archive.empty:
