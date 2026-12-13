@@ -41,7 +41,7 @@ def download_torvik_archives(start_year=2015, end_year=2027, data_dir=RAW_DIR,
     dest = Path(data_dir)
     dest.mkdir(parents=True, exist_ok=True)
     client = session or requests.Session()
-    current_season = int(pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7))
+    current_season = int(pd.Timestamp.now(tz="UTC").year + (pd.Timestamp.now(tz="UTC").month >= 7))
     downloaded, missing = [], []
     for season in range(start_year, end_year + 1):
         local_path = dest / f"torvik_daily_{season}.parquet"
