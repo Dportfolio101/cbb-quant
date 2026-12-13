@@ -56,7 +56,7 @@ def normalize_columns(frame):
 
 def download_seasons(start_year=2005, end_year=None, data_dir=RAW_DIR):
     """Download missing team-box and schedule Parquet files; never overwrite local files."""
-    end_year = int(end_year or pd.Timestamp.utcnow().year + 1)
+    end_year = int(end_year or pd.Timestamp.now(tz='UTC').year + 1)
     dest = Path(data_dir)
     dest.mkdir(parents=True, exist_ok=True)
     session = requests.Session()
