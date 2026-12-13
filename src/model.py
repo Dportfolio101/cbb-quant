@@ -342,10 +342,19 @@ def predict_matchup(ratings, away, home, neutral=False,
     if away not in x.index or home not in x.index:
         raise ValueError("One or both teams lack pregame ratings.")
     a, h = x.loc[away], x.loc[home]
-    pace = float(np.clip((a.pace + h.pace) / 2, 55, 82))
-    league = float((ratings.off_adj.mean() + ratings.def_adj.mean()) / 2)
-    away_base = float(np.clip(a.off_adj + h.def_adj - league, 80, 135))
-    home_base = float(np.clip(h.off_adj + a.def_adj - league, 80, 135))
+    torvik_used = bool(
+        "torvik_matched" in ratings.columns
+        and bool(a.get("torvik_matched", False))
+        and bool(h.get("torvik_matched", False))
+        and {"off_adj_model", "def_adj_model", "pace_model"}.issubset(ratings.columns)
+    )
+    off_col = "off_adj_model" if torvik_used else "off_adj"
+    def_col = "def_adj_model" if torvik_used else "def_adj"
+    pace_col = "pace_model" if torvik_used else "pace"
+    pace = float(np.clip((a[pace_col] + h[pace_col]) / 2, 55, 82))
+    league = float((ratings[off_col].mean() + ratings[def_col].mean()) / 2)
+    away_base = float(np.clip(a[off_col] + h[def_col] - league, 80, 135))
+    home_base = float(np.clip(h[off_col] + a[def_col] - league, 80, 135))
     factor = _four_factor_efficiencies(ratings, away, home) if use_four_factors else None
     if factor is not None:
         away_factor, home_factor = factor
@@ -367,6 +376,8 @@ def predict_matchup(ratings, away, home, neutral=False,
         "home_spread": float(-margin), "home_win_prob": float(probability),
         "away_win_prob": float(1 - probability), "possessions": pace,
         "away_games": int(a.games), "home_games": int(h.games),
+        "torvik_model_used": torvik_used,
+        "torvik_blend_weight": float(a.get("torvik_blend_weight", 0.0)) if torvik_used else 0.0,
         "four_factor_model_used": factor is not None,
         "four_factor_blend": FOUR_FACTOR_BLEND if factor is not None else 0.0,
         "away_four_factor_efficiency": None if away_factor is None else float(away_factor),
