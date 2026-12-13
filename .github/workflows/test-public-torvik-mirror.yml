@@ -20,7 +20,7 @@ jobs:
         run: |
           python - <<'PY'
           import requests, pandas as pd, io
-          for season in range(2023, 2028):
+          for season in range(2015, 2028):
               urls = [
                 f"https://basketball-data.billmill.org/ncaam/torvik/torvik_ratings_daily/season={season}/data.parquet",
                 f"https://basketball-data.billmill.org/ncaam/torvik/torvik_team_results/season={season}/data.parquet",
