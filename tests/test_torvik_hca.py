@@ -39,3 +39,25 @@ def test_estimator_is_strictly_pregame_and_uses_reciprocal_rows():
 def test_estimator_falls_back_without_both_venues():
     frame=pd.DataFrame([_row("2025-11-01","Alpha","Beta","H")],columns=COLUMNS)
     assert estimate_hca(frame,"2025-12-01",["Alpha"])=={"Alpha":3.0}
+
+
+
+def test_hca_backtest_compares_both_methods_on_same_chronological_games():
+    from src.torvik_hca import compare_hca_backtest
+    games = pd.DataFrame([
+        {"game_id":"g1","date":pd.Timestamp("2025-11-01"),"team":"Alpha","opponent":"Beta",
+         "points":80,"opp_points":70,"poss_est":68,"is_home":True,"is_away":False,"neutral_site":False},
+        {"game_id":"g1","date":pd.Timestamp("2025-11-01"),"team":"Beta","opponent":"Alpha",
+         "points":70,"opp_points":80,"poss_est":68,"is_home":False,"is_away":True,"neutral_site":False},
+        {"game_id":"g2","date":pd.Timestamp("2025-11-05"),"team":"Beta","opponent":"Alpha",
+         "points":75,"opp_points":70,"poss_est":68,"is_home":True,"is_away":False,"neutral_site":False},
+        {"game_id":"g2","date":pd.Timestamp("2025-11-05"),"team":"Alpha","opponent":"Beta",
+         "points":70,"opp_points":75,"poss_est":68,"is_home":False,"is_away":True,"neutral_site":False},
+    ])
+    rows=[]
+    for gid, date, home, away in [("g1","2025-11-01","Alpha","Beta"),("g2","2025-11-05","Beta","Alpha")]:
+        rows.extend([_row(date,home,away,"H",muid=gid),_row(date,away,home,"A",muid=gid)])
+    torvik=pd.DataFrame(rows,columns=COLUMNS)
+    forecasts, metrics=compare_hca_backtest(games,torvik,max_games=None,min_team_games=1)
+    assert set(forecasts.method)=={"internal_split","torvik_adjusted_residual"}
+    assert metrics["methods"]["internal_split"]["forecasts"]==metrics["methods"]["torvik_adjusted_residual"]["forecasts"]
