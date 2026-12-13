@@ -344,3 +344,33 @@ def test_vectorized_home_court_matches_scalar_team_estimate():
         assert estimates[team] == pytest.approx(
             estimate_home_court_points(games, "2025-11-20", home_team=team)
         )
+
+
+
+def test_home_court_estimate_weights_recent_venue_performance_more_heavily():
+    from src.model import estimate_home_court_points_by_team
+    rows = []
+
+    def add(gid, date, home, away, home_points, away_points):
+        rows.extend([
+            {"game_id": gid, "date": pd.Timestamp(date), "team": home, "opponent": away,
+             "points": home_points, "opp_points": away_points, "is_home": True,
+             "is_away": False, "neutral_site": False},
+            {"game_id": gid, "date": pd.Timestamp(date), "team": away, "opponent": home,
+             "points": away_points, "opp_points": home_points, "is_home": False,
+             "is_away": True, "neutral_site": False},
+        ])
+
+    # Older games imply a modest venue effect; the recent games show a much larger one.
+    for i in range(6):
+        add(f"old-{i}", f"2025-01-{i + 1:02d}", "Alpha", f"Old{i}", 72, 70)
+        add(f"old-away-{i}", f"2025-01-{i + 1:02d}", f"Road{i}", "Alpha", 70, 72)
+    for i in range(6):
+        add(f"new-{i}", f"2025-12-{i + 1:02d}", "Alpha", f"New{i}", 80, 70)
+        add(f"new-away-{i}", f"2025-12-{i + 1:02d}", f"RoadNew{i}", "Alpha", 70, 80)
+
+    estimates = estimate_home_court_points_by_team(
+        pd.DataFrame(rows), "2025-12-20", ["Alpha"],
+        prior_games=0, team_prior_games=0, half_life_days=30,
+    )
+    assert estimates["Alpha"] > 4.5
