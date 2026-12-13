@@ -156,7 +156,7 @@ if missing:
 games=games.dropna(subset=list(required)); games=games[games.poss_est.between(45,90)]
 if games.empty: st.error("No usable rows after validation."); st.stop()
 latest=games.date.max(); teams=sorted(games.team.astype(str).unique())
-current_clock=pd.Timestamp.utcnow()
+current_clock=pd.Timestamp.now('UTC')
 current_season_year=int(current_clock.year + (current_clock.month >= 7))
 current_torvik=cached_current_torvik(current_season_year)
 n_games=games.game_id.nunique() if "game_id" in games else 0
@@ -210,11 +210,11 @@ with ratings_tab:
             if pd.notna(latest_torvik_fetch):
                 st.caption(f"Mirror's ratings data-through date: {latest_torvik_fetch:%Y-%m-%d}.")
         rank_col = "rank" if "rank" in current_torvik.columns else "barthag"
-        st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).round(3), use_container_width=True, hide_index=True)
+        st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).round(3), width='stretch', hide_index=True)
     if not torvik_snapshot.empty:
         st.subheader("Free external benchmark: Bart Torvik T-Rank archive")
         st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
-        st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).round(3) if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).round(3), use_container_width=True, hide_index=True)
+        st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).round(3) if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).round(3), width='stretch', hide_index=True)
     else:
         st.info("No local Torvik archive found for this date yet. The automatic daily sync is responsible for loading the date-stamped T-Rank history.")
     if r.empty: st.info("No games available before that cutoff.")
@@ -226,25 +226,25 @@ with ratings_tab:
         if not wab.empty:
             st.subheader("Résumé context: estimated WAB")
             st.caption("CBB Quant estimate using its own 45th-ranked power rating as the bubble proxy. This is not official NCAA NET-based WAB. [Official NCAA WAB rankings](https://www.ncaa.com/rankings/basketball-men/d1/ncaa-mens-basketball-wab-ranking).")
-            st.dataframe(wab.round(2),use_container_width=True,hide_index=True)
+            st.dataframe(wab.round(2),width='stretch',hide_index=True)
             if not projected_wab.empty:
                 st.subheader("Projected end-of-season WAB")
                 st.caption("Current actual results plus projected results over the remaining scheduled games; highly sensitive to team-strength and win-probability calibration.")
-                st.dataframe(projected_wab.round(2),use_container_width=True,hide_index=True)
+                st.dataframe(projected_wab.round(2),width='stretch',hide_index=True)
         conf_power,team_conf=conference_power_ratings(r,conference_standings)
         if not conf_power.empty:
             st.subheader("Conference power rankings")
             st.caption("Ranked by average opponent-adjusted net rating of mapped teams; not a résumé ranking.")
-            st.dataframe(conf_power.round(2),use_container_width=True,hide_index=True)
+            st.dataframe(conf_power.round(2),width='stretch',hide_index=True)
             st.subheader("Team rankings within conferences")
-            st.dataframe(team_conf[["conference","conference_team_rank","team","net_rating","off_adj","def_adj"]].round(2),use_container_width=True,hide_index=True)
+            st.dataframe(team_conf[["conference","conference_team_rank","team","net_rating","off_adj","def_adj"]].round(2),width='stretch',hide_index=True)
         if not conference_standings.empty:
             st.subheader("ESPN conference standings")
-            st.dataframe(conference_standings,use_container_width=True,hide_index=True)
+            st.dataframe(conference_standings,width='stretch',hide_index=True)
         for col in ["efg_pct","tov_pct","ft_rate"]:
             view[col]=view[col]*100
         view=view.rename(columns={"efg_pct":"eFG %","tov_pct":"TOV %","ft_rate":"FTA/FGA %"})
-        st.dataframe(view.round(1),use_container_width=True,hide_index=True)
+        st.dataframe(view.round(1),width='stretch',hide_index=True)
         st.caption("Higher adjusted offense is better; lower adjusted defense is better. Four-factor columns remain descriptive only and are disabled in the default projection.")
 with backtest_tab:
     st.subheader("Chronological out-of-sample evaluation")
@@ -270,7 +270,7 @@ with backtest_tab:
                     e.metric("Rolling calibrated spread MAE",f"{metrics['calibrated_spread_mae']:.2f}")
                     f.metric("Rolling calibrated win Brier",f"{metrics['calibrated_home_win_brier']:.4f}")
                     st.caption("Rolling calibration learns separate neutral-site and home-game margin offsets using completed earlier dates only. The calibrated win probability applies that prior-date residual offset with a provisional fixed margin standard deviation; compare its Brier score with the raw probability before relying on it. Baseline comparison: home margin = 3 points (0 neutral); total = twice the historical average team score before each game date. Positive MAE improvement means the model beat that simple baseline.")
-                    st.json(metrics); st.dataframe(forecasts.tail(100),use_container_width=True,hide_index=True)
+                    st.json(metrics); st.dataframe(forecasts.tail(100),width='stretch',hide_index=True)
                     st.download_button("Download predictions CSV",forecasts.to_csv(index=False),"cbb_walk_forward_predictions.csv","text/csv")
                     if not torvik_archive.empty:
                         st.subheader("Independent Bart Torvik historical benchmark")
@@ -278,7 +278,7 @@ with backtest_tab:
                             torvik_forecasts, torvik_metrics = evaluate_torvik_backtest(games, torvik_archive, max_games=maximum)
                         st.json(torvik_metrics)
                         if not torvik_forecasts.empty:
-                            st.dataframe(torvik_forecasts.tail(50), use_container_width=True, hide_index=True)
+                            st.dataframe(torvik_forecasts.tail(50), width='stretch', hide_index=True)
                             st.download_button("Download Torvik benchmark CSV", torvik_forecasts.to_csv(index=False),
                                                "torvik_historical_benchmark.csv", "text/csv")
                         else:
@@ -292,7 +292,7 @@ with backtest_tab:
                             st.subheader("Closing-market benchmark")
                             st.caption("Market lines are medianed across uploaded providers. home_spread must be the home team's handicap (home favorite = negative).")
                             st.json(market_metrics)
-                            st.dataframe(matched[["date","home","away","pred_margin","home_spread","pred_total","total","home_win_prob","calibrated_home_win_prob","market_home_win_prob"]].tail(100),use_container_width=True,hide_index=True)
+                            st.dataframe(matched[["date","home","away","pred_margin","home_spread","pred_total","total","home_win_prob","calibrated_home_win_prob","market_home_win_prob"]].tail(100),width='stretch',hide_index=True)
                         except Exception as market_exc:
                             st.error(f"Closing-market comparison failed: {market_exc}")
                     if not torvik_game_stats.empty:
@@ -306,7 +306,7 @@ with backtest_tab:
                             st.warning(hca_metrics.get("error", "No HCA comparison forecasts."))
                         else:
                             st.json(hca_metrics)
-                            st.dataframe(hca_forecasts.tail(100), use_container_width=True, hide_index=True)
+                            st.dataframe(hca_forecasts.tail(100), width='stretch', hide_index=True)
                             st.download_button("Download paired HCA comparison CSV",
                                 hca_forecasts.to_csv(index=False), "cbb_hca_method_comparison.csv", "text/csv")
                     else:
@@ -362,9 +362,9 @@ with health_tab:
             monthly=paired_games.assign(month=paired_games.date.dt.to_period("M").astype(str)).groupby(["month","neutral"]).size().unstack(fill_value=0)
             monthly=monthly.rename(columns={False:"Non-neutral home games",True:"Neutral-site games"})
             st.subheader("Venue mix by month")
-            st.dataframe(monthly,use_container_width=True)
+            st.dataframe(monthly,width='stretch')
         if "source_file" in games:
-            st.dataframe(games.groupby("source_file").agg(rows=("team","size"),teams=("team","nunique"),first_game=("date","min"),last_game=("date","max")).reset_index(),use_container_width=True,hide_index=True)
+            st.dataframe(games.groupby("source_file").agg(rows=("team","size"),teams=("team","nunique"),first_game=("date","min"),last_game=("date","max")).reset_index(),width='stretch',hide_index=True)
         st.write("Raw source columns"); st.code(", ".join(map(str,raw.columns)))
         st.write("Missingness (%)"); st.dataframe(games[list(required)].isna().mean().mul(100).round(2).to_frame("Missing %"))
 with method_tab:
