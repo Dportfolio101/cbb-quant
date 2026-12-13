@@ -24,7 +24,7 @@ def parse_game_stats(payload):
     frame = pd.DataFrame(rows, columns=COLUMNS)
     if frame.empty:
         return frame
-    frame["date"] = pd.to_datetime(frame.date, errors="coerce")
+    frame["date"] = pd.to_datetime(frame.date, errors="coerce", format="mixed")
     for col in ("adj_oe","adj_de","oe","de","tempo"):
         frame[col] = pd.to_numeric(frame[col], errors="coerce")
     frame["team"] = frame.team.astype("string").str.strip()
