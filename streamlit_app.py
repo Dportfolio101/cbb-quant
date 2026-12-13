@@ -1,4 +1,5 @@
 from pathlib import Path
+import io
 import pandas as pd
 import streamlit as st
 from src.data import RAW_DIR,load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons
@@ -7,7 +8,7 @@ from src.resume import estimate_wab,project_end_season_wab,conference_power_rati
 from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
-from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, download_current_torvik_ratings, load_current_torvik_ratings
+from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, load_current_torvik_ratings, normalize_current_torvik_frame
 from src.torvik_backtest import evaluate_torvik_backtest
 from src.torvik_hca import download_game_stats as download_torvik_game_stats, load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
 
@@ -31,18 +32,32 @@ with st.sidebar:
                 if missing: st.warning("Unavailable assets: "+", ".join(map(str,missing)))
                 st.cache_data.clear(); st.rerun()
             except Exception as exc: st.error(f"Download failed: {exc}")
-    if st.button("Download current free Torvik ratings", use_container_width=True):
-        current_season_year = pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7)
-        with st.spinner(f"Downloading current {current_season_year} T-Rank table..."):
-            try:
-                name = download_current_torvik_ratings(current_season_year)
-                st.success(f"Saved {name}. This current-season file is for live comparison only, not historical backtesting. Source: public Torvik ratings mirror.")
-                st.cache_data.clear(); st.rerun()
-            except Exception as exc:
-                st.error(f"Current Torvik download failed: {type(exc).__name__}: {exc}")
+    torvik_upload_year = int(pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7))
+    uploaded_torvik = st.file_uploader(
+        "Upload current Torvik team-results CSV",
+        type=["csv"],
+        help="Upload the full current-season team-results CSV (for example, 2027_team_results.csv). This replaces the blocked automated download."
+    )
+    if uploaded_torvik is not None:
+        try:
+            payload = uploaded_torvik.getvalue()
+            preview = normalize_current_torvik_frame(pd.read_csv(io.BytesIO(payload)))
+            if len(preview) < 300:
+                st.error(f"Only {len(preview)} teams were found. Please upload the full Division I team-results CSV, not a sample.")
+            else:
+                target = RAW_DIR / f"torvik_current_{torvik_upload_year}.csv"
+                if not target.exists() or target.read_bytes() != payload:
+                    target.write_bytes(payload)
+                    st.cache_data.clear()
+                    st.success(f"Loaded {len(preview)} Torvik teams for season {torvik_upload_year}.")
+                    st.rerun()
+                else:
+                    st.success(f"Current Torvik file already loaded: {len(preview)} teams.")
+        except Exception as exc:
+            st.error(f"Torvik CSV upload failed: {type(exc).__name__}: {exc}")
     st.info("Torvik's separate raw game-log endpoint is currently protected by a browser challenge (HTTP 403). The dashboard no longer retries that blocked endpoint. Current and historical T-Rank ratings are downloaded from the public parquet mirror; HCA continues to use the validated ESPN game history unless a previously cached Torvik game-log file exists.")
     if st.button("Download free Torvik historical ratings", use_container_width=True):
-        with st.spinner("Downloading date-stamped T-Rank snapshots from the public parquet mirror..."):
+        with st.spinner("Downloading historical date-stamped T-Rank snapshots from the public GitHub archive (through April 2023)..."):
             try:
                 torvik_downloaded, torvik_missing = download_torvik_archives(start_year=start)
                 if torvik_downloaded:
