@@ -7,6 +7,7 @@ from src.resume import estimate_wab,project_end_season_wab,conference_power_rati
 from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
+from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -28,6 +29,19 @@ with st.sidebar:
                 if missing: st.warning("Unavailable assets: "+", ".join(map(str,missing)))
                 st.cache_data.clear(); st.rerun()
             except Exception as exc: st.error(f"Download failed: {exc}")
+    if st.button("Download free Torvik historical ratings", use_container_width=True):
+        with st.spinner("Downloading date-stamped T-Rank archives from 2014-15 onward..."):
+            try:
+                torvik_downloaded, torvik_missing = download_torvik_archives(start_year=start)
+                if torvik_downloaded:
+                    st.success(f"Downloaded {len(torvik_downloaded)} Torvik season archive(s).")
+                else:
+                    st.info("No new Torvik archive files were needed.")
+                if torvik_missing:
+                    st.warning("Torvik archive files not available for ending seasons: " + ", ".join(map(str, torvik_missing)))
+                st.cache_data.clear(); st.rerun()
+            except Exception as exc:
+                st.error(f"Torvik download failed: {type(exc).__name__}: {exc}")
 
 def initialize_data_if_needed():
     """Bootstrap a fresh cloud/local install with recent seasons instead of a blank dashboard."""
@@ -64,6 +78,10 @@ def cached_standings():
 def cached_future_schedule():
     return load_schedule_games()
 
+@st.cache_data(show_spinner=False)
+def cached_torvik_archive():
+    return load_torvik_archive()
+
 initialize_data_if_needed()
 with st.status("Preparing the dashboard...", expanded=True) as startup:
     try:
@@ -76,6 +94,7 @@ with st.status("Preparing the dashboard...", expanded=True) as startup:
         startup.write("3/4 Reading standings and future schedules...")
         standings, standing_errors = cached_standings()
         future_schedule, future_errors = cached_future_schedule()
+        torvik_archive = cached_torvik_archive()
         startup.write("4/4 Preparing model features and validating data...")
         conference_standings = prepare_conference_standings(standings)
         if not conference_standings.empty and "season" in conference_standings:
@@ -126,6 +145,13 @@ with ratings_tab:
     st.subheader("Opponent-adjusted team ratings")
     through=st.date_input("Use games before this date",latest.date()+pd.Timedelta(days=1),key="rating_date")
     r=ratings_as_of(games,pd.Timestamp(through))
+    torvik_snapshot=torvik_ratings_as_of(torvik_archive,pd.Timestamp(through)) if not torvik_archive.empty else pd.DataFrame()
+    if not torvik_snapshot.empty:
+        st.subheader("Free external benchmark: Bart Torvik T-Rank")
+        st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
+        st.dataframe(torvik_snapshot.sort_values("torvik_rank" if "torvik_rank" in torvik_snapshot else "torvik_adj_o", ascending=True).round(3), use_container_width=True, hide_index=True)
+    else:
+        st.info("No local Torvik archive found for this date. Use the sidebar button to download free date-stamped T-Rank history.")
     if r.empty: st.info("No games available before that cutoff.")
     else:
         view=r.sort_values("off_adj",ascending=False).copy()
@@ -209,6 +235,9 @@ with ev_tab:
     else: st.error("American odds cannot be zero.")
 with health_tab:
     st.subheader("Source data diagnostics")
+    st.metric("Cached Torvik archive rows", f"{len(torvik_archive):,}")
+    if not torvik_archive.empty:
+        st.caption(f"Torvik snapshot coverage: {torvik_archive.date.min().date()} through {torvik_archive.date.max().date()} | {torvik_archive.team.nunique()} distinct team labels.")
     st.caption("Venue pairing audit is calculated on demand so it does not delay the Game Predictor during startup.")
     if st.button("Run venue and pairing audit", type="primary"):
         with st.spinner("Pairing historical games and checking venue metadata..."):
@@ -252,6 +281,8 @@ with method_tab:
 - Recency-weighted four-factor rates are descriptive diagnostics only; the four-factor regression layer is disabled by default after underperforming in paired backtests.
 - Home-court advantage is estimated from prior non-neutral games and shrunk toward a 3-point prior.
 - WAB is a clearly labeled CBB Quant proxy using its 45th-ranked power rating, not official NCAA NET-based WAB.
+- Bart Torvik T-Rank daily archives are available as a free external benchmark. The latest snapshot strictly before the selected date is displayed separately; it is not yet blended into projections pending team-name matching and chronological out-of-sample ensemble validation.
+- No KenPom ratings are currently ingested. Free public KenPom-labelled datasets located so far are end-of-season snapshots or require a KenPom subscription; they do not provide a verified, authorized daily pregame feed suitable for leak-free game-level backtesting.
 - Conference power ranks aggregate the mean adjusted net rating of teams mapped to each ESPN conference.
 - Schedule files supply neutral-site flags; home-court points are not applied to neutral games.
 
