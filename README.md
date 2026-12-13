@@ -28,7 +28,7 @@ The dashboard includes ESPN conference standings, within-conference team ranking
 
 The WAB display is a **CBB Quant estimate**, not the official NCAA WAB. It compares actual wins with the expected wins of a hypothetical bubble team facing the same opponents at the same venue, using this model's 45th-ranked team-strength profile as a proxy. Official NCAA men's WAB uses NET rank No. 45 as its bubble reference. The NCAA describes WAB as a résumé metric, not a predictive efficiency metric. It is therefore displayed separately and is not fed into score projections.
 
-Home-court advantage is estimated from prior completed non-neutral games, with shrinkage toward a 3-point prior. The four-factor regression experiment is disabled in the default projection after it underperformed the baseline in a paired recent-sample backtest.
+Home-court advantage is estimated from prior completed non-neutral games using each team's home-versus-away scoring-margin split, a 180-day recency half-life, and effective-sample-size shrinkage toward a league estimate and 3-point prior. Only games strictly before the prediction date are eligible; neutral and unknown-venue games are excluded. The four-factor regression experiment is disabled in the default projection after it underperformed the baseline in a paired recent-sample backtest.
 
 ## Tests
 GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
