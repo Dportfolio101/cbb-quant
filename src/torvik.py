@@ -10,6 +10,8 @@ import requests
 
 RAW_DIR = Path("data/raw")
 BASE_URL = "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_year/full_{year}.csv"
+CURRENT_URL = "https://barttorvik.com/{year}_team_results.csv"
+USER_AGENT = "Mozilla/5.0 (compatible; CBBQuant/1.0)"
 
 
 def download_torvik_archives(start_year=2015, end_year=None, data_dir=RAW_DIR, session=None):
@@ -106,3 +108,53 @@ def torvik_ratings_as_of(archive, as_of):
             "torvik_snapshot_date"]
     keep += [c for c in ("torvik_barthag", "torvik_rank", "torvik_wab") if c in result]
     return result[keep].reset_index(drop=True)
+
+
+
+def download_current_torvik_ratings(year, data_dir=RAW_DIR, session=None):
+    """Download the current public T-Rank season table (not a historical snapshot)."""
+    dest = Path(data_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    path = dest / f"torvik_current_{int(year)}.csv"
+    if path.exists() and path.stat().st_size > 0:
+        return path.name
+    client = session or requests.Session()
+    response = client.get(CURRENT_URL.format(year=int(year)),
+                          headers={"User-Agent": USER_AGENT}, timeout=60)
+    response.raise_for_status()
+    if not response.content:
+        raise ValueError("Torvik returned an empty current-ratings file.")
+    path.write_bytes(response.content)
+    return path.name
+
+
+def load_current_torvik_ratings(year, data_dir=RAW_DIR):
+    """Load cached current-season ratings; never use these for historical backtests."""
+    path = Path(data_dir) / f"torvik_current_{int(year)}.csv"
+    if not path.exists() or path.stat().st_size == 0:
+        return pd.DataFrame()
+    data = pd.read_csv(path)
+    data.columns = [re.sub(r"[^a-z0-9]+", "_", str(c).strip().lower()).strip("_")
+                    for c in data.columns]
+    aliases = {
+        "team": ("team", "team_name"),
+        "barthag": ("barthag", "qual_barthag"),
+        "adj_o": ("adj_o", "qual_o", "adjo", "adj_oe"),
+        "adj_d": ("adj_d", "qual_d", "adjd", "adj_de"),
+        "tempo": ("adj_tempo", "adj_t", "adjt", "tempo"),
+        "rank": ("rank", "rk", "barthag_rk"),
+        "wab": ("wab",),
+    }
+    rename = {}
+    for target, options in aliases.items():
+        source = next((name for name in options if name in data.columns), None)
+        if source:
+            rename[source] = target
+    data = data.rename(columns=rename)
+    if not {"team", "adj_o", "adj_d"}.issubset(data.columns):
+        raise ValueError("Current Torvik file is missing team, adjusted offense, or adjusted defense.")
+    data["team"] = data["team"].astype("string").str.strip()
+    for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
+        if col in data:
+            data[col] = pd.to_numeric(data[col], errors="coerce")
+    return data.dropna(subset=["team", "adj_o", "adj_d"]).reset_index(drop=True)
