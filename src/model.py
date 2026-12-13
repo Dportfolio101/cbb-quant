@@ -125,6 +125,77 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
 
 
 
+
+def estimate_home_court_from_residuals(residuals, as_of=None, home_teams=None,
+                                       prior_points=3.0, prior_games=200,
+                                       team_prior_games=20, half_life_days=180):
+    """Estimate team HCA from prior-date, opponent-adjusted neutral-margin residuals.
+
+    residuals contains one row per team-game with columns date, team, venue
+    ('home'/'away'), and residual in that team's perspective. Comparing a
+    team's home residual mean with its away residual mean removes much of the
+    schedule/team-strength signal before estimating venue effects.
+    """
+    if half_life_days <= 0 or prior_games < 0 or team_prior_games < 0:
+        raise ValueError("Invalid home-court decay or shrinkage prior.")
+    requested = [str(t) for t in (home_teams or [])]
+    fallback = {team: float(prior_points) for team in requested}
+    required = {"date", "team", "venue", "residual"}
+    if residuals is None or residuals.empty or not required.issubset(residuals.columns):
+        return fallback
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    d = residuals.loc[residuals.date < cutoff].copy()
+    d["team"] = d.team.astype(str)
+    d["residual"] = pd.to_numeric(d.residual, errors="coerce")
+    d = d[d.venue.isin(["home", "away"]) & d.residual.notna()]
+    if d.empty:
+        return fallback
+    d = d.sort_values("date").tail(12000).copy()
+    age = (cutoff - d.date).dt.total_seconds().div(86400).clip(lower=0)
+    d["weight"] = np.power(0.5, age / float(half_life_days))
+    grouped = d.groupby(["team", "venue"], sort=False)
+    summary = grouped.agg(
+        weighted_residual=("residual", lambda x: float(np.dot(x, d.loc[x.index, "weight"]))),
+        weight_sum=("weight", "sum"),
+        weight_sq_sum=("weight", lambda x: float(np.square(x).sum())),
+    )
+    summary["mean_residual"] = summary.weighted_residual / summary.weight_sum
+    summary["effective_n"] = np.square(summary.weight_sum) / summary.weight_sq_sum.clip(lower=1e-12)
+
+    effects = []
+    for team in summary.index.get_level_values(0).unique():
+        try:
+            h, a = summary.loc[(team, "home")], summary.loc[(team, "away")]
+        except KeyError:
+            continue
+        n_eff = min(float(h.effective_n), float(a.effective_n))
+        if n_eff < 2:
+            continue
+        effect = float(np.clip((float(h.mean_residual) - float(a.mean_residual)) / 2.0, -2.0, 7.0))
+        effects.append((effect, min(n_eff, 20.0)))
+    if effects:
+        n = sum(weight for _, weight in effects)
+        observed = sum(effect * weight for effect, weight in effects) / n
+        league = (n * observed + prior_games * prior_points) / (n + prior_games)
+        league = float(np.clip(league, -2.0, 7.0))
+    else:
+        league = float(prior_points)
+    teams = requested or d.team.unique().tolist()
+    result = {team: league for team in teams}
+    for team in result:
+        try:
+            h, a = summary.loc[(team, "home")], summary.loc[(team, "away")]
+        except KeyError:
+            continue
+        n_eff = min(float(h.effective_n), float(a.effective_n))
+        observed = float(np.clip((float(h.mean_residual) - float(a.mean_residual)) / 2.0, -2.0, 7.0))
+        result[team] = float(np.clip(
+            (n_eff * observed + team_prior_games * league) / (n_eff + team_prior_games),
+            -2.0, 7.0
+        ))
+    return result
+
+
 def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
                                        prior_points=3.0, prior_games=200,
                                        team_prior_games=20, half_life_days=180):
