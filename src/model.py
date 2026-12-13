@@ -125,24 +125,19 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
 
 
 
-def estimate_home_court_points(team_games, as_of=None, home_team=None,
-                               prior_points=3.0, prior_games=200,
-                               team_prior_games=20):
-    """Estimate venue advantage from prior non-neutral results.
-
-    The league estimate is shrunk toward a 3-point prior. When home_team is
-    supplied, its home-versus-away performance split is estimated separately
-    and shrunk toward the league estimate. Team estimates require both home
-    and away samples and are capped to avoid unstable small-sample extremes.
-    """
+def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
+                                       prior_points=3.0, prior_games=200,
+                                       team_prior_games=20):
+    """Vectorized league and team-specific HCA estimates for a slate of home teams."""
     if team_games.empty or "game_id" not in team_games:
-        return float(prior_points)
+        return {str(t): float(prior_points) for t in (home_teams or [])}
     cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
     d = team_games.loc[team_games.date < cutoff].copy()
     if "neutral_site" in d:
         d = d[d.neutral_site.fillna(True) == False]
-    if not {"is_home", "is_away", "points", "opp_points", "game_id"}.issubset(d.columns):
-        return float(prior_points)
+    required = {"is_home", "is_away", "points", "opp_points", "game_id"}
+    if not required.issubset(d.columns):
+        return {str(t): float(prior_points) for t in (home_teams or [])}
     home_rows = d[d.is_home == True][["game_id", "date", "points"]].rename(columns={"points": "home_points"})
     away_rows = d[d.is_away == True][["game_id", "points"]].rename(columns={"points": "away_points"})
     paired = home_rows.merge(away_rows, on="game_id", how="inner").dropna().sort_values("date")
@@ -154,22 +149,69 @@ def estimate_home_court_points(team_games, as_of=None, home_team=None,
         observed = float((paired.home_points - paired.away_points).mean())
         league_estimate = (n * observed + prior_games * prior_points) / (n + prior_games)
         league_estimate = float(np.clip(league_estimate, 1.0, 5.0))
+    if home_teams is None:
+        home_teams = d.team.astype(str).unique().tolist() if "team" in d else []
+    result = {str(t): league_estimate for t in home_teams}
+    if "team" not in d.columns or d.empty:
+        return result
+    d = d[d.team.astype(str).isin(result.keys())].copy()
+    if d.empty:
+        return result
+    d["margin"] = pd.to_numeric(d.points, errors="coerce") - pd.to_numeric(d.opp_points, errors="coerce")
+    d["venue"] = np.where(d.is_home == True, "home", np.where(d.is_away == True, "away", "other"))
+    summary = d[d.venue.isin(["home", "away"])].groupby(["team", "venue"]).margin.agg(["mean", "count"])
+    for team in result:
+        try:
+            h = summary.loc[(team, "home")]
+            a = summary.loc[(team, "away")]
+        except KeyError:
+            continue
+        team_observed = float(np.clip((float(h["mean"]) - float(a["mean"])) / 2.0, 1.0, 5.0))
+        effective_n = min(int(h["count"]), int(a["count"]))
+        result[team] = float(np.clip(
+            (effective_n * team_observed + team_prior_games * league_estimate)
+            / (effective_n + team_prior_games), 1.0, 5.0
+        ))
+    return result
 
-    if home_team is None or "team" not in d.columns:
-        return league_estimate
 
-    team_rows = d[d.team.astype(str) == str(home_team)].copy()
-    team_home = team_rows[team_rows.is_home == True]
-    team_away = team_rows[team_rows.is_away == True]
-    if team_home.empty or team_away.empty:
-        return league_estimate
+def estimate_home_court_points(team_games, as_of=None, home_team=None,
+                               prior_points=3.0, prior_games=200,
+                               team_prior_games=20):
+    """Estimate league or one team's home-court advantage using prior non-neutral games."""
+    if home_team is None:
+        return estimate_home_court_points_by_team(
+            team_games, as_of, home_teams=[]
+        ).get(str(home_team), float(prior_points)) if team_games.empty else _league_home_court_points(
+            team_games, as_of, prior_points, prior_games
+        )
+    return estimate_home_court_points_by_team(
+        team_games, as_of, [home_team], prior_points, prior_games, team_prior_games
+    ).get(str(home_team), float(prior_points))
 
-    home_margin = float((team_home.points - team_home.opp_points).mean())
-    away_margin = float((team_away.points - team_away.opp_points).mean())
-    team_observed = float(np.clip((home_margin - away_margin) / 2.0, 1.0, 5.0))
-    effective_n = min(len(team_home), len(team_away))
-    estimate = (effective_n * team_observed + team_prior_games * league_estimate) / (effective_n + team_prior_games)
-    return float(np.clip(estimate, 1.0, 5.0))
+
+def _league_home_court_points(team_games, as_of=None, prior_points=3.0, prior_games=200):
+    """League HCA component shared by scalar estimates."""
+    estimates = estimate_home_court_points_by_team(
+        team_games, as_of, [], prior_points, prior_games
+    )
+    if estimates:
+        return float(next(iter(estimates.values())))
+    if team_games.empty or "game_id" not in team_games:
+        return float(prior_points)
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    d = team_games.loc[team_games.date < cutoff].copy()
+    if "neutral_site" in d:
+        d = d[d.neutral_site.fillna(True) == False]
+    if not {"is_home", "is_away", "points", "game_id"}.issubset(d.columns):
+        return float(prior_points)
+    h = d[d.is_home == True][["game_id", "date", "points"]].rename(columns={"points":"home_points"})
+    a = d[d.is_away == True][["game_id", "points"]].rename(columns={"points":"away_points"})
+    paired = h.merge(a, on="game_id", how="inner").dropna().sort_values("date").tail(1500)
+    if paired.empty:
+        return float(prior_points)
+    n=len(paired); observed=float((paired.home_points-paired.away_points).mean())
+    return float(np.clip((n*observed+prior_games*prior_points)/(n+prior_games),1.0,5.0))
 
 
 
