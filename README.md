@@ -30,6 +30,8 @@ The WAB display is a **CBB Quant estimate**, not the official NCAA WAB. It compa
 
 Home-court advantage is estimated from prior completed non-neutral games using each team's home-versus-away scoring-margin split, a 180-day recency half-life, and effective-sample-size shrinkage toward a league estimate and 3-point prior. Only games strictly before the prediction date are eligible; neutral and unknown-venue games are excluded. The four-factor regression experiment is disabled in the default projection after it underperformed the baseline in a paired recent-sample backtest.
 
+Optional independent HCA research uses Bart Torvik's free per-team game log. For each team-game, actual net efficiency (OE minus DE) is compared with a neutral expectation derived from both teams' pregame adjusted offensive and defensive efficiencies. Team home and away residuals are compared using reciprocal matchup rows, strict prior-date cutoffs, recency weighting, and effective-sample-size shrinkage toward a league prior. This estimate is displayed separately in the predictor and is not fed into forecasts until chronological validation shows improvement.
+
 ## Tests
 GitHub Actions compiles the Python source and runs pytest on pushes and pull requests. Synthetic tests verify data normalization and arithmetic; they do not establish predictive accuracy. Real predictive performance must be evaluated against out-of-sample historical games and market baselines.
 
@@ -50,3 +52,8 @@ GitHub Actions can run a reproducible chronological backtest on downloaded ESPN 
 The repository includes `.streamlit/config.toml` and the Python dependencies required for deployment. No API key or paid data subscription is required for the current public-data workflow. Streamlit Community Cloud deployment itself requires the repository owner to authorize the app from their Streamlit account; a GitHub commit alone cannot publish it.
 
 **Operational note:** Streamlit Community Cloud instances have ephemeral local storage. The app re-downloads its recent source data when a fresh instance starts. Do not use the current dashboard's provisional win probabilities as betting prices; the model remains in validation.
+
+
+### Optional Torvik game-log HCA research
+
+The sidebar action **Download Torvik game logs for HCA research** retrieves public `getgamestats.php?year=...&json=1` files without a paid subscription or API key. The parser validates the upstream 31-field schema and caches each season under `data/raw/torvik_game_stats_*.json`. This dataset is distinct from the dated T-Rank rating archive. See the [hoopR Torvik game-stats field documentation](https://rdrr.io/cran/hoopR/man/torvik_game_stats.html). Torvik HCA estimates are research diagnostics only, not proven betting edge.
