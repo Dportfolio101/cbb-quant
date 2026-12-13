@@ -48,16 +48,46 @@ def initialize_data_if_needed():
         st.info("You can retry using **Download / update historical data** in the sidebar.")
         st.stop()
 
-@st.cache_data(show_spinner="Loading local season files...")
-def load_data():
-    raw,errors=load_team_games(); schedules,schedule_errors=load_schedules(); standings,standing_errors=load_standings(); future_schedule,future_errors=load_schedule_games()
-    conference=prepare_conference_standings(standings)
-    if not conference.empty and "season" in conference:
-        conference=conference[conference.season==conference.season.max()]
-    return prepare_games(raw,schedules),raw,errors+schedule_errors+standing_errors+future_errors,conference,future_schedule
+@st.cache_data(show_spinner=False)
+def cached_team_games():
+    return load_team_games()
+
+@st.cache_data(show_spinner=False)
+def cached_schedules():
+    return load_schedules()
+
+@st.cache_data(show_spinner=False)
+def cached_standings():
+    return load_standings()
+
+@st.cache_data(show_spinner=False)
+def cached_future_schedule():
+    return load_schedule_games()
 
 initialize_data_if_needed()
-games,raw,errors,conference_standings,future_schedule=load_data()
+with st.status("Preparing the dashboard...", expanded=True) as startup:
+    try:
+        startup.write("1/4 Reading team box-score files...")
+        raw, team_errors = cached_team_games()
+        startup.write(f"Loaded {len(raw):,} team-game rows.")
+        startup.write("2/4 Reading schedule and venue metadata...")
+        schedules, schedule_errors = cached_schedules()
+        startup.write(f"Loaded {len(schedules):,} schedule records.")
+        startup.write("3/4 Reading standings and future schedules...")
+        standings, standing_errors = cached_standings()
+        future_schedule, future_errors = cached_future_schedule()
+        startup.write("4/4 Preparing model features and validating data...")
+        conference_standings = prepare_conference_standings(standings)
+        if not conference_standings.empty and "season" in conference_standings:
+            conference_standings = conference_standings[conference_standings.season == conference_standings.season.max()]
+        games = prepare_games(raw, schedules)
+        errors = team_errors + schedule_errors + standing_errors + future_errors
+        startup.update(label="Dashboard data loaded.", state="complete", expanded=False)
+    except Exception as exc:
+        startup.update(label="Dashboard startup failed.", state="error", expanded=True)
+        st.error(f"Startup error: {type(exc).__name__}: {exc}")
+        st.exception(exc)
+        st.stop()
 if errors:
     with st.expander("Data warnings"):
         for item in errors: st.write(item)
@@ -73,7 +103,6 @@ games=games.dropna(subset=list(required)); games=games[games.poss_est.between(45
 if games.empty: st.error("No usable rows after validation."); st.stop()
 latest=games.date.max(); teams=sorted(games.team.astype(str).unique())
 n_games=games.game_id.nunique() if "game_id" in games else 0
-paired_games,venue_audit=build_game_table(games,return_audit=True)
 st.caption(f"{len(games):,} team-game rows | {n_games:,} games | {len(teams)} teams | through {latest:%Y-%m-%d}")
 pred_tab,ratings_tab,backtest_tab,ev_tab,health_tab,method_tab=st.tabs(["Game Predictor","Team Ratings","Backtesting","Moneyline EV","Data Health","Methodology"])
 with pred_tab:
@@ -180,25 +209,39 @@ with ev_tab:
     else: st.error("American odds cannot be zero.")
 with health_tab:
     st.subheader("Source data diagnostics")
-    a,b,c,d=st.columns(4)
-    a.metric("Team-game rows",f"{len(games):,}"); b.metric("Teams",f"{games.team.nunique():,}")
-    c.metric("Paired games",f"{venue_audit['paired_games']:,}")
-    known=venue_audit["neutral_site_games"]+venue_audit["non_neutral_games"]
-    d.metric("Known venue flags",f"{known/venue_audit['paired_games']:.1%}" if venue_audit["paired_games"] else "0%")
-    x,y,z=st.columns(3)
-    x.metric("Neutral-site games",f"{venue_audit['neutral_site_games']:,}")
-    y.metric("True home-court games",f"{venue_audit['non_neutral_games']:,}")
-    z.metric("Missing venue flags",f"{venue_audit['missing_venue_flag_games']:,}")
-    st.caption("Neutral-site games are forecast with zero home-court advantage and are calibrated separately from true home games. Games with unknown venue are excluded rather than incorrectly treated as home games.")
-    if not paired_games.empty:
-        monthly=paired_games.assign(month=paired_games.date.dt.to_period("M").astype(str)).groupby(["month","neutral"]).size().unstack(fill_value=0)
-        monthly=monthly.rename(columns={False:"Non-neutral home games",True:"Neutral-site games"})
-        st.subheader("Venue mix by month")
-        st.dataframe(monthly,use_container_width=True)
-    if "source_file" in games:
-        st.dataframe(games.groupby("source_file").agg(rows=("team","size"),teams=("team","nunique"),first_game=("date","min"),last_game=("date","max")).reset_index(),use_container_width=True,hide_index=True)
-    st.write("Raw source columns"); st.code(", ".join(map(str,raw.columns)))
-    st.write("Missingness (%)"); st.dataframe(games[list(required)].isna().mean().mul(100).round(2).to_frame("Missing %"))
+    st.caption("Venue pairing audit is calculated on demand so it does not delay the Game Predictor during startup.")
+    if st.button("Run venue and pairing audit", type="primary"):
+        with st.spinner("Pairing historical games and checking venue metadata..."):
+            try:
+                paired_games, venue_audit = build_game_table(games, return_audit=True)
+                st.session_state["cbb_venue_audit"] = venue_audit
+                st.session_state["cbb_paired_games"] = paired_games
+            except Exception as exc:
+                st.error(f"Venue audit failed: {type(exc).__name__}: {exc}")
+    venue_audit = st.session_state.get("cbb_venue_audit")
+    paired_games = st.session_state.get("cbb_paired_games", pd.DataFrame())
+    if venue_audit is None:
+        st.info("The venue audit has not been run yet. The Game Predictor is available without it.")
+    else:
+        a,b,c,d=st.columns(4)
+        a.metric("Team-game rows",f"{len(games):,}"); b.metric("Teams",f"{games.team.nunique():,}")
+        c.metric("Paired games",f"{venue_audit['paired_games']:,}")
+        known=venue_audit["neutral_site_games"]+venue_audit["non_neutral_games"]
+        d.metric("Known venue flags",f"{known/venue_audit['paired_games']:.1%}" if venue_audit["paired_games"] else "0%")
+        x,y,z=st.columns(3)
+        x.metric("Neutral-site games",f"{venue_audit['neutral_site_games']:,}")
+        y.metric("True home-court games",f"{venue_audit['non_neutral_games']:,}")
+        z.metric("Missing venue flags",f"{venue_audit['missing_venue_flag_games']:,}")
+        st.caption("Neutral-site games are forecast with zero home-court advantage and are calibrated separately from true home games. Games with unknown venue are excluded rather than incorrectly treated as home games.")
+        if not paired_games.empty:
+            monthly=paired_games.assign(month=paired_games.date.dt.to_period("M").astype(str)).groupby(["month","neutral"]).size().unstack(fill_value=0)
+            monthly=monthly.rename(columns={False:"Non-neutral home games",True:"Neutral-site games"})
+            st.subheader("Venue mix by month")
+            st.dataframe(monthly,use_container_width=True)
+        if "source_file" in games:
+            st.dataframe(games.groupby("source_file").agg(rows=("team","size"),teams=("team","nunique"),first_game=("date","min"),last_game=("date","max")).reset_index(),use_container_width=True,hide_index=True)
+        st.write("Raw source columns"); st.code(", ".join(map(str,raw.columns)))
+        st.write("Missingness (%)"); st.dataframe(games[list(required)].isna().mean().mul(100).round(2).to_frame("Missing %"))
 with method_tab:
     st.markdown("""
 ### Current model
