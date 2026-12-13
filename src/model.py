@@ -127,20 +127,23 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
 
 def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
                                        prior_points=3.0, prior_games=200,
-                                       team_prior_games=20):
-    """Vectorized hierarchical HCA estimates using each team's home/away split.
+                                       team_prior_games=20, half_life_days=180):
+    """Estimate team HCA from prior non-neutral games with recency weighting and shrinkage.
 
-    Comparing each team's home margin with its own away margin reduces the
-    schedule-strength confounding in a raw home-score minus away-score average.
-    Team estimates are shrunk toward the league estimate.
+    A team's home-minus-away scoring-margin split is used rather than raw home
+    margin alone. This controls some opponent/schedule imbalance; recency weights
+    make the estimate adapt as teams, coaches, venues, and rosters change.
+    Effective sample sizes (rather than raw counts) govern both shrinkage stages.
     """
+    if half_life_days <= 0 or prior_games < 0 or team_prior_games < 0:
+        raise ValueError("Invalid home-court decay or shrinkage prior.")
     if team_games.empty or "game_id" not in team_games:
         return {str(t): float(prior_points) for t in (home_teams or [])}
     cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
     d = team_games.loc[team_games.date < cutoff].copy()
     if "neutral_site" in d:
-        d = d[d.neutral_site.fillna(True) == False]
-    required = {"is_home", "is_away", "points", "opp_points", "game_id", "team"}
+        d = d[d.neutral_site.notna() & ~d.neutral_site.astype(bool)]
+    required = {"is_home", "is_away", "points", "opp_points", "game_id", "team", "date"}
     if not required.issubset(d.columns) or d.empty:
         return {str(t): float(prior_points) for t in (home_teams or [])}
     d["team"] = d.team.astype(str)
@@ -149,11 +152,22 @@ def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
     d = d[d.venue.isin(["home", "away"]) & d.margin.notna()]
     if d.empty:
         return {str(t): float(prior_points) for t in (home_teams or [])}
-    # Limit the estimation window to the latest 1,500 completed games.
+    # Bound compute and prevent very old seasons from dominating current venue estimates.
     recent_ids = (d[["game_id", "date"]].drop_duplicates("game_id")
                   .sort_values("date").tail(1500).game_id)
-    d = d[d.game_id.isin(set(recent_ids))]
-    summary = d.groupby(["team", "venue"]).margin.agg(["mean", "count"])
+    d = d[d.game_id.isin(set(recent_ids))].copy()
+    age_days = (cutoff - d.date).dt.total_seconds().div(86400).clip(lower=0)
+    d["recency_weight"] = np.power(0.5, age_days / float(half_life_days))
+    d["weighted_margin"] = d.margin * d.recency_weight
+    grouped = d.groupby(["team", "venue"], sort=False)
+    summary = grouped.agg(
+        weighted_margin=("weighted_margin", "sum"),
+        weight_sum=("recency_weight", "sum"),
+        weight_sq_sum=("recency_weight", lambda x: float(np.square(x).sum())),
+    )
+    summary["mean_margin"] = summary.weighted_margin / summary.weight_sum
+    summary["effective_n"] = np.square(summary.weight_sum) / summary.weight_sq_sum.clip(lower=1e-12)
+
     team_effects = []
     for team in summary.index.get_level_values(0).unique():
         try:
@@ -161,12 +175,11 @@ def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
             a = summary.loc[(team, "away")]
         except KeyError:
             continue
-        effective_n = min(int(h["count"]), int(a["count"]))
+        effective_n = min(float(h.effective_n), float(a.effective_n))
         if effective_n < 3:
             continue
-        effect = float(np.clip((float(h["mean"]) - float(a["mean"])) / 2.0, 0.0, 5.0))
-        weight = min(effective_n, 20)
-        team_effects.append((effect, weight))
+        effect = float(np.clip((float(h.mean_margin) - float(a.mean_margin)) / 2.0, 0.0, 5.0))
+        team_effects.append((effect, min(effective_n, 20.0)))
     if team_effects:
         weight_sum = sum(weight for _, weight in team_effects)
         observed_league = sum(effect * weight for effect, weight in team_effects) / weight_sum
@@ -183,14 +196,13 @@ def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
             a = summary.loc[(team, "away")]
         except KeyError:
             continue
-        effective_n = min(int(h["count"]), int(a["count"]))
-        team_observed = float(np.clip((float(h["mean"]) - float(a["mean"])) / 2.0, 0.0, 5.0))
+        effective_n = min(float(h.effective_n), float(a.effective_n))
+        team_observed = float(np.clip((float(h.mean_margin) - float(a.mean_margin)) / 2.0, 0.0, 5.0))
         result[team] = float(np.clip(
             (effective_n * team_observed + team_prior_games * league_estimate)
             / (effective_n + team_prior_games), 0.0, 5.0
         ))
     return result
-
 
 
 def estimate_home_court_points(team_games, as_of=None, home_team=None,
