@@ -7,7 +7,7 @@ from src.resume import estimate_wab,project_end_season_wab,conference_power_rati
 from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
-from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of
+from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, download_current_torvik_ratings, load_current_torvik_ratings
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -29,6 +29,15 @@ with st.sidebar:
                 if missing: st.warning("Unavailable assets: "+", ".join(map(str,missing)))
                 st.cache_data.clear(); st.rerun()
             except Exception as exc: st.error(f"Download failed: {exc}")
+    if st.button("Download current free Torvik ratings", use_container_width=True):
+        current_season_year = pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7)
+        with st.spinner(f"Downloading current {current_season_year} T-Rank table..."):
+            try:
+                name = download_current_torvik_ratings(current_season_year)
+                st.success(f"Saved {name}. This current-season file is for live comparison only, not historical backtesting.")
+                st.cache_data.clear(); st.rerun()
+            except Exception as exc:
+                st.error(f"Current Torvik download failed: {type(exc).__name__}: {exc}")
     if st.button("Download free Torvik historical ratings", use_container_width=True):
         with st.spinner("Downloading date-stamped T-Rank archives from 2014-15 onward..."):
             try:
@@ -82,6 +91,10 @@ def cached_future_schedule():
 def cached_torvik_archive():
     return load_torvik_archive()
 
+@st.cache_data(show_spinner=False)
+def cached_current_torvik(year):
+    return load_current_torvik_ratings(year)
+
 initialize_data_if_needed()
 with st.status("Preparing the dashboard...", expanded=True) as startup:
     try:
@@ -121,6 +134,8 @@ if missing:
 games=games.dropna(subset=list(required)); games=games[games.poss_est.between(45,90)]
 if games.empty: st.error("No usable rows after validation."); st.stop()
 latest=games.date.max(); teams=sorted(games.team.astype(str).unique())
+current_season_year=int(latest.year + (latest.month >= 7))
+current_torvik=cached_current_torvik(current_season_year)
 n_games=games.game_id.nunique() if "game_id" in games else 0
 st.caption(f"{len(games):,} team-game rows | {n_games:,} games | {len(teams)} teams | through {latest:%Y-%m-%d}")
 pred_tab,ratings_tab,backtest_tab,ev_tab,health_tab,method_tab=st.tabs(["Game Predictor","Team Ratings","Backtesting","Moneyline EV","Data Health","Methodology"])
@@ -146,8 +161,13 @@ with ratings_tab:
     through=st.date_input("Use games before this date",latest.date()+pd.Timedelta(days=1),key="rating_date")
     r=ratings_as_of(games,pd.Timestamp(through))
     torvik_snapshot=torvik_ratings_as_of(torvik_archive,pd.Timestamp(through)) if not torvik_archive.empty else pd.DataFrame()
+    if not current_torvik.empty:
+        st.subheader(f"Current {current_season_year} Bart Torvik T-Rank")
+        st.caption("Live current-season benchmark from BartTorvik.com. It is not a historical pregame snapshot and is excluded from historical backtests.")
+        rank_col = "rank" if "rank" in current_torvik.columns else "barthag"
+        st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).round(3), use_container_width=True, hide_index=True)
     if not torvik_snapshot.empty:
-        st.subheader("Free external benchmark: Bart Torvik T-Rank")
+        st.subheader("Free external benchmark: Bart Torvik T-Rank archive")
         st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
         st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).round(3) if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).round(3), use_container_width=True, hide_index=True)
     else:
@@ -236,6 +256,7 @@ with ev_tab:
 with health_tab:
     st.subheader("Source data diagnostics")
     st.metric("Cached Torvik archive rows", f"{len(torvik_archive):,}")
+    st.metric("Current-season Torvik teams cached", f"{len(current_torvik):,}")
     if not torvik_archive.empty:
         st.caption(f"Torvik snapshot coverage: {torvik_archive.date.min().date()} through {torvik_archive.date.max().date()} | {torvik_archive.team.nunique()} distinct team labels.")
     st.caption("Venue pairing audit is calculated on demand so it does not delay the Game Predictor during startup.")
@@ -281,7 +302,8 @@ with method_tab:
 - Recency-weighted four-factor rates are descriptive diagnostics only; the four-factor regression layer is disabled by default after underperforming in paired backtests.
 - Home-court advantage is estimated from prior non-neutral games and shrunk toward a 3-point prior.
 - WAB is a clearly labeled CBB Quant proxy using its 45th-ranked power rating, not official NCAA NET-based WAB.
-- Bart Torvik T-Rank daily archives are available as a free external benchmark. The latest snapshot strictly before the selected date is displayed separately; it is not yet blended into projections pending team-name matching and chronological out-of-sample ensemble validation.
+- Bart Torvik T-Rank current ratings are available without an API key. Date-stamped archive files are available in the public toRvik-data repository for 2015-2023; the latest archived snapshot strictly before the selected date is displayed separately. Current-season ratings are displayed as a live benchmark only and are never used in historical backtests.
+- Torvik is a free KenPom-style independent rating source, not KenPom data. Its ratings are not yet blended into score projections pending team-name matching and chronological out-of-sample ensemble validation.
 - No KenPom ratings are currently ingested. Free public KenPom-labelled datasets located so far are end-of-season snapshots or require a KenPom subscription; they do not provide a verified, authorized daily pregame feed suitable for leak-free game-level backtesting.
 - Conference power ranks aggregate the mean adjusted net rating of teams mapped to each ESPN conference.
 - Schedule files supply neutral-site flags; home-court points are not applied to neutral games.
