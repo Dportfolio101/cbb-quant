@@ -7,7 +7,7 @@ from src.resume import estimate_wab,project_end_season_wab,conference_power_rati
 from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
-from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, load_current_torvik_ratings, normalize_current_torvik_frame
+from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, load_current_torvik_ratings
 from src.torvik_backtest import evaluate_torvik_backtest
 from src.torvik_hca import load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
 
@@ -21,7 +21,7 @@ with st.sidebar:
     st.caption("Historical ESPN and Torvik data: 2015 onward. Current-season data refreshes daily.")
 def auto_sync_data():
     """Automatically refresh all model inputs once per day, without user actions."""
-    now = pd.Timestamp.utcnow()
+    now = pd.Timestamp.now(tz="UTC")
     current_year = int(now.year + (now.month >= 7))
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     marker = RAW_DIR / ".last_auto_sync"
@@ -84,7 +84,7 @@ def auto_sync_data():
             sync.update(label="Data sync finished with source warnings", state="error")
             for error in errors:
                 st.warning(error)
-            st.info("The dashboard will continue using previously cached data where available and retry the sync within 24 hours.")
+            st.info("The dashboard will continue using previously cached data where available and retry the sync in about one hour.")
         else:
             sync.update(label="All CBB data sources synchronized", state="complete")
 @st.cache_data(show_spinner=False)
