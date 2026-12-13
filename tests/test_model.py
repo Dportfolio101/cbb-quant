@@ -437,3 +437,15 @@ def test_walk_forward_total_calibration_uses_only_prior_dates():
     assert "calibrated_total_mae" in metrics
     assert metrics["calibrated_total_mae"] >= 0
 
+
+
+def test_school_location_is_preferred_for_cross_source_team_matching():
+    raw = pd.DataFrame({
+        "team_location": ["Purdue", "Tennessee"],
+        "team_display_name": ["Purdue Boilermakers", "Tennessee Volunteers"],
+        "opponent_team_location": ["Tennessee", "Purdue"],
+        "opponent_team_display_name": ["Tennessee Volunteers", "Purdue Boilermakers"],
+    })
+    normalized = normalize_columns(raw)
+    assert normalized.team.tolist() == ["Purdue", "Tennessee"]
+    assert normalized.opponent.tolist() == ["Tennessee", "Purdue"]
