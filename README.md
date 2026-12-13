@@ -49,7 +49,7 @@ GitHub Actions can run a reproducible chronological backtest on downloaded ESPN 
 4. Deploy. On its first launch, the app automatically downloads ESPN and Torvik history from the 2022 season onward to keep cold starts and memory use manageable. The first startup can take a few minutes.
 5. The sidebar can download additional historical seasons later.
 
-The repository includes `.streamlit/config.toml` and the Python dependencies required for deployment. No API key or paid data subscription is required for the current public-data workflow. Streamlit Community Cloud deployment itself requires the repository owner to authorize the app from their Streamlit account; a GitHub commit alone cannot publish it.
+The repository includes `.streamlit/config.toml` and the Python dependencies required for deployment. ESPN and the public Torvik mirror continue to work without credentials. The optional CBBData historical T-Rank archive requires a CBBData API key: add `CBD_API_KEY = "your-key"` under **Streamlit app → Settings → Secrets**. For GitHub Actions backtests, add the same key as a repository Actions secret named `CBD_API_KEY`. The key stays server-side and is never exposed in dashboard code. If the key is absent or the API is unavailable, the app continues using the existing Torvik archive/cache. Streamlit Community Cloud deployment itself requires the repository owner to authorize the app from their Streamlit account; a GitHub commit alone cannot publish it.
 
 **Operational note:** Streamlit Community Cloud instances have ephemeral local storage. The app re-downloads its recent source data when a fresh instance starts. Do not use the current dashboard's provisional win probabilities as betting prices; the model remains in validation.
 
