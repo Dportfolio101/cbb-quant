@@ -162,12 +162,6 @@ def load_torvik_archive(data_dir=RAW_DIR):
             frames.append(_normalize_archive(pd.read_parquet(path)))
         except Exception as exc:
             raise ValueError(f"Could not read {path.name}: {exc}") from exc
-    cbbdata_path = Path(data_dir) / "cbbdata_torvik_archive.parquet"
-    if cbbdata_path.exists() and cbbdata_path.stat().st_size > 0:
-        try:
-            frames.append(_normalize_archive(pd.read_parquet(cbbdata_path)))
-        except Exception as exc:
-            raise ValueError(f"Could not read {cbbdata_path.name}: {exc}") from exc
     for path in sorted(Path(data_dir).glob("torvik_archive_*.csv")):
         match = re.fullmatch(r"torvik_archive_(\d{8})", path.stem)
         if not match:
@@ -177,6 +171,13 @@ def load_torvik_archive(data_dir=RAW_DIR):
             frames.append(_normalize_archive(pd.read_csv(path), snapshot_date))
         except Exception as exc:
             raise ValueError(f"Could not read {path.name}: {exc}") from exc
+    cbbdata_path = Path(data_dir) / "cbbdata_torvik_archive.parquet"
+    if cbbdata_path.exists() and cbbdata_path.stat().st_size > 0:
+        try:
+            frames.append(_normalize_archive(pd.read_parquet(cbbdata_path)))
+        except Exception as exc:
+            raise ValueError(f"Could not read {cbbdata_path.name}: {exc}") from exc
+
     if not frames:
         return pd.DataFrame()
     return (pd.concat(frames, ignore_index=True)
