@@ -1,15 +1,14 @@
 """Chronological grid search for Torvik blend and four-factor settings.
 
-The first 60% of forecast dates selects candidate settings. The final 40% is
-held out and reported only after selection. Every individual forecast remains
-walk-forward and uses strictly pregame data.
+The first 60% of common, Torvik-covered forecast dates selects candidate
+settings. The final 40% is held out. Scoring uses the actual Torvik-blended
+prediction columns, never the separate non-Torvik baseline columns.
 """
 import json
 import os
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,17 +18,16 @@ from src.torvik import load_torvik_archive
 
 
 def score(frame):
+    """Score only games where both teams had a dated Torvik snapshot."""
     if frame.empty:
-        return {"games": 0, "spread_mae": None, "total_mae": None,
-                "calibrated_total_mae": None, "home_win_brier": None}
-    y = frame.home_win.to_numpy(dtype=float)
-    p = frame.home_win_prob.clip(1e-6, 1 - 1e-6).to_numpy(dtype=float)
+        return {"games": 0, "spread_mae": None, "total_mae": None}
+    covered = frame.loc[frame.torvik_model_used.astype(bool)]
+    if covered.empty:
+        return {"games": 0, "spread_mae": None, "total_mae": None}
     return {
-        "games": int(len(frame)),
-        "spread_mae": float(frame.margin_error.abs().mean()),
-        "total_mae": float(frame.total_error.abs().mean()),
-        "calibrated_total_mae": float(frame.calibrated_total_error.abs().mean()),
-        "home_win_brier": float(np.mean((p - y) ** 2)),
+        "games": int(len(covered)),
+        "spread_mae": float(covered.torvik_margin_error.abs().mean()),
+        "total_mae": float(covered.torvik_total_error.abs().mean()),
     }
 
 
@@ -42,6 +40,8 @@ def main():
     if games.empty:
         raise SystemExit("No real ESPN team-box data available.")
     archive = load_torvik_archive()
+    if archive.empty:
+        raise SystemExit("No dated Torvik archive available; refusing to score fallback-only candidates.")
     max_games = int(os.environ.get("GRID_MAX_GAMES", "2500"))
 
     weights = [0.0, 0.10, 0.20, 0.30]
@@ -57,23 +57,36 @@ def main():
             if predictions.empty:
                 print("Candidate returned no forecasts:", metrics, flush=True)
                 continue
+            covered = predictions.loc[predictions.torvik_model_used.astype(bool)].copy()
+            if covered.empty:
+                print("Candidate has no games with both dated Torvik team ratings; skipped.", flush=True)
+                continue
             candidates.append({
                 "torvik_weight": weight,
                 "four_factors": use_four_factors,
-                "predictions": predictions,
+                "predictions": covered,
                 "walk_forward_metrics": metrics,
             })
 
     if not candidates:
-        raise SystemExit("Grid search produced no valid forecasts.")
+        raise SystemExit("Grid search produced no valid Torvik-covered forecasts.")
 
-    # Use the common date intersection so every candidate is judged on the
-    # exact same train and holdout games, avoiding coverage-driven selection.
-    common_dates = None
+    # Compare exactly the same game IDs for every candidate. This prevents
+    # differences in archive coverage from influencing model selection.
+    common_game_ids = None
     for item in candidates:
-        dates = set(pd.to_datetime(item["predictions"].date).unique())
-        common_dates = dates if common_dates is None else common_dates & dates
-    common_dates = sorted(common_dates or [])
+        game_ids = set(item["predictions"].game_id.astype(str))
+        common_game_ids = game_ids if common_game_ids is None else common_game_ids & game_ids
+    common_game_ids = common_game_ids or set()
+    if not common_game_ids:
+        raise SystemExit("Candidates have no common Torvik-covered games.")
+
+    common_dates = set()
+    for item in candidates:
+        frame = item["predictions"]
+        frame = frame[frame.game_id.astype(str).isin(common_game_ids)]
+        common_dates.update(pd.to_datetime(frame.date).unique())
+    common_dates = sorted(common_dates)
     if len(common_dates) < 10:
         raise SystemExit(f"Too few common forecast dates for a meaningful split: {len(common_dates)}")
 
@@ -83,7 +96,7 @@ def main():
     for item in candidates:
         frame = item["predictions"].copy()
         frame["date"] = pd.to_datetime(frame.date)
-        frame = frame[frame.date.isin(common_dates)].copy()
+        frame = frame[frame.game_id.astype(str).isin(common_game_ids)].copy()
         train = frame[frame.date < split_date]
         holdout = frame[frame.date >= split_date]
         summary.append({
@@ -91,12 +104,13 @@ def main():
             "four_factors": item["four_factors"],
             "train": score(train),
             "holdout": score(holdout),
-            "full_walk_forward_metrics": item["walk_forward_metrics"],
+            "base_model_walk_forward_diagnostics_not_used_for_selection": item["walk_forward_metrics"],
         })
 
-    # Select independently by spread and total MAE on the tuning period only.
     valid = [x for x in summary if x["train"]["spread_mae"] is not None
              and x["train"]["total_mae"] is not None]
+    if not valid:
+        raise SystemExit("No candidates had valid Torvik-based tuning scores.")
     best_spread = min(valid, key=lambda x: x["train"]["spread_mae"])
     best_total = min(valid, key=lambda x: x["train"]["total_mae"])
     best_joint = min(valid, key=lambda x: (
@@ -105,8 +119,9 @@ def main():
     ))
 
     output = {
-        "method": "60% chronological tuning / 40% untouched holdout; common dates only",
+        "method": "Torvik-specific prediction errors; identical common game IDs; 60% chronological tuning / 40% untouched holdout",
         "games_per_candidate_cap": max_games,
+        "common_games": len(common_game_ids),
         "common_dates": len(common_dates),
         "tuning_end_exclusive": str(split_date.date()),
         "holdout_start": str(split_date.date()),
