@@ -70,7 +70,7 @@ def evaluate_torvik_backtest(team_games, archive, max_games=1500):
                        + archive.loc[archive.date == snap_date, "adj_d"].mean()) / 2)
         away_eff = float(np.clip(float(a.adj_o) + float(h.adj_d) - league, 80, 135))
         home_eff = float(np.clip(float(h.adj_o) + float(a.adj_d) - league, 80, 135))
-        hca = 0.0 if game.neutral else estimate_home_court_points(team_games, game.date)
+        hca = 0.0 if game.neutral else estimate_home_court_points(team_games, game.date, home_team=game.home)
         pred_away = pace * away_eff / 100 - hca / 2
         pred_home = pace * home_eff / 100 + hca / 2
         actual_margin = game.home_points - game.away_points
