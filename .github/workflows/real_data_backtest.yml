@@ -7,6 +7,8 @@ on:
       - "src/backtest.py"
       - "src/model.py"
       - "src/data.py"
+      - "src/torvik.py"
+      - "tests/test_torvik_mirror.py"
       - "src/resume.py"
       - "streamlit_app.py"
       - "tests/test_model.py"
@@ -40,6 +42,28 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements.txt
+      - name: Smoke-test public Torvik current and historical ratings mirror
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from src.torvik import (
+              download_current_torvik_ratings, load_current_torvik_ratings,
+              download_torvik_archives, load_torvik_archive,
+          )
+          name = download_current_torvik_ratings(2027)
+          current = load_current_torvik_ratings(2027)
+          if current.empty or not {"team", "adj_o", "adj_d"}.issubset(current.columns):
+              raise SystemExit("Current Torvik mirror returned no usable ratings.")
+          print(f"Current ratings: {len(current)} teams; file={name}")
+          downloaded, missing = download_torvik_archives(
+              start_year=2027, end_year=2027, data_dir="data/raw", weekly=True
+          )
+          archive = load_torvik_archive("data/raw")
+          if archive.empty:
+              raise SystemExit("Historical Torvik mirror returned no dated snapshots.")
+          print(f"Historical snapshots downloaded: {len(downloaded)}; missing seasons={missing}")
+          print(f"Archive rows={len(archive)}; dates={archive.date.min()} through {archive.date.max()}")
+          PY
       - name: Download real ESPN team-box and schedule data
         env:
           START_YEAR: ${{ github.event.inputs.start_year || '2015' }}
