@@ -46,7 +46,7 @@ GitHub Actions can run a reproducible chronological backtest on downloaded ESPN 
 1. Push this repository to GitHub (the dashboard source is `streamlit_app.py`).
 2. Open [Streamlit Community Cloud](https://share.streamlit.io/), sign in with GitHub, and choose **Create app**.
 3. Select repository `Dportfolio101/cbb-quant.`, branch `main`, and main file path `streamlit_app.py`.
-4. Deploy. On its first launch, the app automatically downloads recent public data from the 2022 season onward. The first startup can take a few minutes.
+4. Deploy. On its first launch, the app automatically downloads ESPN and Torvik history from the 2022 season onward to keep cold starts and memory use manageable. The first startup can take a few minutes.
 5. The sidebar can download additional historical seasons later.
 
 The repository includes `.streamlit/config.toml` and the Python dependencies required for deployment. No API key or paid data subscription is required for the current public-data workflow. Streamlit Community Cloud deployment itself requires the repository owner to authorize the app from their Streamlit account; a GitHub commit alone cannot publish it.
