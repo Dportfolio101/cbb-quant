@@ -364,10 +364,10 @@ def test_home_court_estimate_weights_recent_venue_performance_more_heavily():
     # Older games imply a modest venue effect; the recent games show a much larger one.
     for i in range(6):
         add(f"old-{i}", f"2025-01-{i + 1:02d}", "Alpha", f"Old{i}", 72, 70)
-        add(f"old-away-{i}", f"2025-01-{i + 1:02d}", f"Road{i}", "Alpha", 70, 72)
+        add(f"old-away-{i}", f"2025-01-{i + 1:02d}", f"Road{i}", "Alpha", 72, 70)
     for i in range(6):
         add(f"new-{i}", f"2025-12-{i + 1:02d}", "Alpha", f"New{i}", 80, 70)
-        add(f"new-away-{i}", f"2025-12-{i + 1:02d}", f"RoadNew{i}", "Alpha", 70, 80)
+        add(f"new-away-{i}", f"2025-12-{i + 1:02d}", f"RoadNew{i}", "Alpha", 80, 70)
 
     estimates = estimate_home_court_points_by_team(
         pd.DataFrame(rows), "2025-12-20", ["Alpha"],
