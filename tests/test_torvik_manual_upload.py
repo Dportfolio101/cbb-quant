@@ -52,7 +52,7 @@ def test_current_torvik_parquet_normalizes_original_column_names(tmp_path):
 
 def test_current_torvik_rejects_incomplete_feed(tmp_path):
     raw = pd.DataFrame([{"team": "Connecticut", "adj_oe": 121.2, "adj_de": 94.1}])
-    with pytest.raises(ValueError, match="fewer than 300"):
+    with pytest.raises(ValueError, match="only 1 teams"):
         download_current_torvik_ratings(2027, data_dir=tmp_path, session=FakeSession(raw))
 
 
