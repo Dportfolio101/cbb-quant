@@ -149,7 +149,7 @@ with ratings_tab:
     if not torvik_snapshot.empty:
         st.subheader("Free external benchmark: Bart Torvik T-Rank")
         st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
-        st.dataframe(torvik_snapshot.sort_values("torvik_rank" if "torvik_rank" in torvik_snapshot else "torvik_adj_o", ascending=True).round(3), use_container_width=True, hide_index=True)
+        st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).round(3) if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).round(3), use_container_width=True, hide_index=True)
     else:
         st.info("No local Torvik archive found for this date. Use the sidebar button to download free date-stamped T-Rank history.")
     if r.empty: st.info("No games available before that cutoff.")
