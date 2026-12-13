@@ -40,11 +40,11 @@ with st.sidebar:
             except Exception as exc:
                 st.error(f"Current Torvik download failed: {type(exc).__name__}: {exc}")
     if st.button("Download free Torvik historical ratings", use_container_width=True):
-        with st.spinner("Downloading date-stamped T-Rank archives from 2014-15 onward..."):
+        with st.spinner("Downloading weekly date-stamped T-Rank snapshots (public archive through Apr 2023)..."):
             try:
                 torvik_downloaded, torvik_missing = download_torvik_archives(start_year=start)
                 if torvik_downloaded:
-                    st.success(f"Downloaded {len(torvik_downloaded)} Torvik season archive(s).")
+                    st.success(f"Downloaded {len(torvik_downloaded)} dated Torvik snapshots.")
                 else:
                     st.info("No new Torvik archive files were needed.")
                 if torvik_missing:
