@@ -155,6 +155,7 @@ def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
     if "team" not in d.columns or d.empty:
         return result
     d = d[d.team.astype(str).isin(result.keys())].copy()
+    d["team"] = d.team.astype(str)
     if d.empty:
         return result
     d["margin"] = pd.to_numeric(d.points, errors="coerce") - pd.to_numeric(d.opp_points, errors="coerce")
@@ -179,39 +180,11 @@ def estimate_home_court_points(team_games, as_of=None, home_team=None,
                                prior_points=3.0, prior_games=200,
                                team_prior_games=20):
     """Estimate league or one team's home-court advantage using prior non-neutral games."""
-    if home_team is None:
-        return estimate_home_court_points_by_team(
-            team_games, as_of, home_teams=[]
-        ).get(str(home_team), float(prior_points)) if team_games.empty else _league_home_court_points(
-            team_games, as_of, prior_points, prior_games
-        )
-    return estimate_home_court_points_by_team(
-        team_games, as_of, [home_team], prior_points, prior_games, team_prior_games
-    ).get(str(home_team), float(prior_points))
-
-
-def _league_home_court_points(team_games, as_of=None, prior_points=3.0, prior_games=200):
-    """League HCA component shared by scalar estimates."""
+    key = str(home_team) if home_team is not None else "__league_baseline__"
     estimates = estimate_home_court_points_by_team(
-        team_games, as_of, [], prior_points, prior_games
+        team_games, as_of, [key], prior_points, prior_games, team_prior_games
     )
-    if estimates:
-        return float(next(iter(estimates.values())))
-    if team_games.empty or "game_id" not in team_games:
-        return float(prior_points)
-    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
-    d = team_games.loc[team_games.date < cutoff].copy()
-    if "neutral_site" in d:
-        d = d[d.neutral_site.fillna(True) == False]
-    if not {"is_home", "is_away", "points", "game_id"}.issubset(d.columns):
-        return float(prior_points)
-    h = d[d.is_home == True][["game_id", "date", "points"]].rename(columns={"points":"home_points"})
-    a = d[d.is_away == True][["game_id", "points"]].rename(columns={"points":"away_points"})
-    paired = h.merge(a, on="game_id", how="inner").dropna().sort_values("date").tail(1500)
-    if paired.empty:
-        return float(prior_points)
-    n=len(paired); observed=float((paired.home_points-paired.away_points).mean())
-    return float(np.clip((n*observed+prior_games*prior_points)/(n+prior_games),1.0,5.0))
+    return float(estimates.get(key, prior_points))
 
 
 
