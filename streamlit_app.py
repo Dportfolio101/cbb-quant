@@ -8,6 +8,7 @@ from src.backtest import walk_forward_backtest,build_game_table
 from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
 from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, download_current_torvik_ratings, load_current_torvik_ratings
+from src.torvik_features import merge_torvik_features
 from src.torvik_backtest import evaluate_torvik_backtest
 from src.torvik_hca import download_game_stats as download_torvik_game_stats, load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
 
@@ -165,6 +166,12 @@ with pred_tab:
     game_date=c3.date_input("Game date",latest.date()+pd.Timedelta(days=1))
     neutral=st.checkbox("Neutral-site game",False)
     ratings=ratings_as_of(games,pd.Timestamp(game_date))
+    torvik_live = current_torvik.rename(columns={
+        "adj_o": "torvik_adj_o", "adj_d": "torvik_adj_d",
+        "tempo": "torvik_tempo",
+    }).copy()
+    if not torvik_live.empty:
+        ratings = merge_torvik_features(ratings, torvik_live, blend=0.25)
     estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date),home_team=home)
     torvik_hca_estimates = estimate_torvik_hca(torvik_game_stats, pd.Timestamp(game_date), [home]) if not torvik_game_stats.empty else {}
     torvik_hca = torvik_hca_estimates.get(str(home))
@@ -186,6 +193,12 @@ with pred_tab:
         a.metric(f"{away} projected",f"{f['away_points']:.1f}"); b.metric(f"{home} projected",f"{f['home_points']:.1f}")
         c.metric("Projected total",f"{f['total']:.1f}"); d.metric(f"{home} win probability",f"{f['home_win_prob']:.1%}")
         st.write(f"Projected spread: **{home} {f['home_spread']:+.1f}**")
+        if f.get("torvik_model_used"):
+            st.success("Torvik integrated: 25% blend with ESPN-derived ratings for both teams.")
+        elif not current_torvik.empty:
+            st.warning("Torvik file loaded, but both selected teams did not have unambiguous team-name matches. ESPN-only ratings used.")
+        else:
+            st.caption("Torvik is not currently integrated: download the current free Torvik ratings in the sidebar to activate the live feature blend.")
         st.caption(f"Projected pace {f['possessions']:.1f} | Selected HCA: {selected_hca:.2f} points ({hca_method}) | Internal estimate: {estimated_hca:.2f} | Pregame sample: {f['away_games']} and {f['home_games']} games.")
         if torvik_hca is not None:
             st.info(f"Independent Torvik opponent-adjusted HCA research estimate for {home}: {torvik_hca:.2f} points. Available as an experimental projection option; it is not the default pending validation.")
