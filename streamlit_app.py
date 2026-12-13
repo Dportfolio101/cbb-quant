@@ -190,7 +190,11 @@ with ratings_tab:
     torvik_snapshot=torvik_ratings_as_of(torvik_archive,pd.Timestamp(through)) if not torvik_archive.empty else pd.DataFrame()
     if not current_torvik.empty:
         st.subheader(f"Current {current_season_year} Bart Torvik T-Rank")
-        st.caption("Live current-season benchmark from BartTorvik.com. It is not a historical pregame snapshot and is excluded from historical backtests.")
+        st.caption("Current-season T-Rank benchmark from the public basketball-data mirror of Bart Torvik ratings. It is not a historical pregame snapshot and is excluded from historical backtests.")
+        if "as_of_date" in current_torvik.columns:
+            latest_torvik_fetch = pd.to_datetime(current_torvik["as_of_date"], errors="coerce").max()
+            if pd.notna(latest_torvik_fetch):
+                st.caption(f"Mirror's ratings data-through date: {latest_torvik_fetch:%Y-%m-%d}.")
         rank_col = "rank" if "rank" in current_torvik.columns else "barthag"
         st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).round(3), use_container_width=True, hide_index=True)
     if not torvik_snapshot.empty:
