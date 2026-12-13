@@ -315,7 +315,7 @@ with method_tab:
 - Exponential recency weighting and shrinkage toward league average for low samples.
 - Projected pace from each team's weighted pace; projected scoring from offense versus opponent defense.
 - Recency-weighted four-factor rates are descriptive diagnostics only; the four-factor regression layer is disabled by default after underperforming in paired backtests.
-- Home-court advantage is estimated from prior non-neutral games and shrunk toward a 3-point prior.
+- Home-court advantage uses each team's home-versus-away margin split, a 180-day recency half-life, and effective-sample-size shrinkage toward a league estimate and 3-point prior. Only strictly prior non-neutral games are eligible.
 - WAB is a clearly labeled CBB Quant proxy using its 45th-ranked power rating, not official NCAA NET-based WAB.
 - Bart Torvik T-Rank current ratings are available without an API key. Date-stamped archive files are available in the public toRvik-data repository for 2015-2023; the latest archived snapshot strictly before the selected date is displayed separately. Current-season ratings are displayed as a live benchmark only and are never used in historical backtests.
 - Torvik is a free KenPom-style independent rating source, not KenPom data. Its ratings are not yet blended into score projections pending team-name matching and chronological out-of-sample ensemble validation.
