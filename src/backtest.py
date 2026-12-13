@@ -50,7 +50,7 @@ def build_game_table(team_games,return_audit=False):
     table=pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
     return (table,audit) if return_audit else table
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,torvik_archive=None,torvik_weight=0.25):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,torvik_archive=None,torvik_weight=0.25,ratings_cache=None):
     table,venue_audit=build_game_table(team_games,return_audit=True)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too.","venue_data_quality":venue_audit}
     if max_games: table=table.tail(int(max_games)).copy()
@@ -64,7 +64,13 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     for date_index,(date,slate) in enumerate(date_groups,1):
         if date_index==1 or date_index%10==0 or date_index==len(date_groups):
             print(f"Backtest progress: {date_index}/{len(date_groups)} dates; {len(forecasts)} forecasts",flush=True)
-        ratings=ratings_as_of(team_games,date,venue_adjustment_points=venue_adjustment_points)
+        cache_key=(pd.Timestamp(date).value,float(venue_adjustment_points))
+        if ratings_cache is not None and cache_key in ratings_cache:
+            ratings=ratings_cache[cache_key]
+        else:
+            ratings=ratings_as_of(team_games,date,venue_adjustment_points=venue_adjustment_points)
+            if ratings_cache is not None:
+                ratings_cache[cache_key]=ratings
         if ratings.empty: continue
         torvik_snapshot=(torvik_ratings_as_of(torvik_archive,date)
                          if torvik_archive is not None and not torvik_archive.empty else pd.DataFrame())
