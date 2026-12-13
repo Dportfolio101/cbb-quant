@@ -223,7 +223,7 @@ with ratings_tab:
         st.dataframe(current_torvik.sort_values(rank_col, ascending=(rank_col == "rank")).copy(), width='stretch', hide_index=True)
     if not torvik_snapshot.empty:
         st.subheader("Free external benchmark: Bart Torvik T-Rank archive")
-        st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
+        st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. The archived snapshot can feed the optional 25% Torvik blend in game predictions when both teams match the crosswalk; current-season undated ratings are never used for historical forecasts.")
         st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).copy() if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).copy(), width='stretch', hide_index=True)
     else:
         st.info("No local Torvik archive found for this date yet. The automatic daily sync is responsible for loading the date-stamped T-Rank history.")
