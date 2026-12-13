@@ -3,6 +3,8 @@ import math
 import numpy as np
 import pandas as pd
 from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_home_court_points_by_team,MARGIN_SD_PROVISIONAL
+from .torvik import torvik_ratings_as_of
+from .torvik_features import merge_torvik_features
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -49,7 +51,7 @@ def build_game_table(team_games,return_audit=False):
     table=pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
     return (table,audit) if return_audit else table
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,torvik_archive=None,torvik_blend=0.25):
     table,venue_audit=build_game_table(team_games,return_audit=True)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too.","venue_data_quality":venue_audit}
     if max_games: table=table.tail(int(max_games)).copy()
@@ -61,6 +63,12 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             print(f"Backtest progress: {date_index}/{len(date_groups)} dates; {len(forecasts)} forecasts",flush=True)
         ratings=ratings_as_of(team_games,date,venue_adjustment_points=venue_adjustment_points)
         if ratings.empty: continue
+        # Date-stamped Torvik snapshots are strictly lagged; current-season
+        # ratings are never allowed into historical backtests.
+        if torvik_archive is not None and not torvik_archive.empty:
+            torvik_asof = torvik_ratings_as_of(torvik_archive, date)
+            if not torvik_asof.empty:
+                ratings = merge_torvik_features(ratings, torvik_asof, blend=torvik_blend)
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
         history=team_games.loc[team_games.date<date]
         baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
@@ -91,7 +99,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
-              "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
+              "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,"torvik_model_used":bool(pred.get("torvik_model_used",False)),
               "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
