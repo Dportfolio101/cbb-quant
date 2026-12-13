@@ -77,7 +77,8 @@ def auto_sync_data():
         except Exception as exc:
             errors.append(f"Current Torvik ratings: {type(exc).__name__}: {exc}")
 
-        marker.write_text(now.isoformat())
+        marker_time = now - pd.Timedelta(hours=23) if errors else now
+        marker.write_text(marker_time.isoformat())
         st.cache_data.clear()
         if errors:
             sync.update(label="Data sync finished with source warnings", state="error")
