@@ -2,7 +2,7 @@
 import math
 import numpy as np
 import pandas as pd
-from .model import ratings_as_of,predict_matchup,estimate_home_court_points,MARGIN_SD_PROVISIONAL
+from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_home_court_points_by_team,MARGIN_SD_PROVISIONAL
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -78,8 +78,9 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
                 offset=0.0
             calibration_by_site[neutral_flag]=offset
         day_residuals=[]
+        hca_by_team=estimate_home_court_points_by_team(team_games,date,slate.home.astype(str).unique().tolist())
         for game in slate.itertuples(index=False):
-            estimated_hca=estimate_home_court_points(team_games,date,home_team=game.home)
+            estimated_hca=hca_by_team.get(str(game.home),3.0)
             if game.home not in eligible or game.away not in eligible: continue
             try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
