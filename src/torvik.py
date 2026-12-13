@@ -89,7 +89,12 @@ def _normalize_archive(frame, snapshot_date=None):
     data = data.rename(columns=rename)
     if "date" not in data.columns and snapshot_date is not None:
         data["date"] = snapshot_date
-    required = {"team", "date", "adj_o", "adj_d", "tempo"}
+    # The public dated archive has adjusted offense/defense but does not
+    # consistently publish adjusted tempo. Tempo is optional; missing values
+    # must not invalidate an otherwise useful historical efficiency snapshot.
+    if "tempo" not in data.columns:
+        data["tempo"] = pd.NA
+    required = {"team", "date", "adj_o", "adj_d"}
     missing = required - set(data.columns)
     if missing:
         raise ValueError("Torvik archive missing required columns: " + ", ".join(sorted(missing)))
@@ -98,7 +103,7 @@ def _normalize_archive(frame, snapshot_date=None):
     for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
         if col in data:
             data[col] = pd.to_numeric(data[col], errors="coerce")
-    return data.dropna(subset=["team", "date", "adj_o", "adj_d", "tempo"])
+    return data.dropna(subset=["team", "date", "adj_o", "adj_d"])
 
 
 def load_torvik_archive(data_dir=RAW_DIR):
