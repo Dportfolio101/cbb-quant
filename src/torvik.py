@@ -14,31 +14,60 @@ CURRENT_URL = "https://barttorvik.com/{year}_team_results.csv"
 USER_AGENT = "Mozilla/5.0 (compatible; CBBQuant/1.0)"
 
 
-def download_torvik_archives(start_year=2015, end_year=None, data_dir=RAW_DIR, session=None):
-    """Download missing season archive CSVs; season year is its ending year."""
-    end_year = int(end_year or pd.Timestamp.utcnow().year + 1)
+def download_torvik_archives(start_year=2015, end_year=2023, data_dir=RAW_DIR,
+                              session=None, weekly=True):
+    """Download dated snapshots from the public archive, one per ISO week by default.
+
+    The upstream archive currently runs from 2014-11-13 through 2023-04-03.
+    Years are ending-season years; the selected range starts in the prior
+    calendar year to include the start of that college season.
+    """
+    start_year = int(start_year)
+    end_year = min(int(end_year or 2023), 2023)
     dest = Path(data_dir)
     dest.mkdir(parents=True, exist_ok=True)
     client = session or requests.Session()
-    downloaded, missing = [], []
-    for year in range(int(start_year), end_year + 1):
-        path = dest / f"torvik_archive_{year}.csv"
-        if path.exists() and path.stat().st_size > 0:
+    response = client.get(
+        "https://api.github.com/repos/andreweatherman/toRvik-data/git/trees/main?recursive=1",
+        headers={"User-Agent": USER_AGENT}, timeout=60)
+    response.raise_for_status()
+    candidates = []
+    for item in response.json().get("tree", []):
+        path = item.get("path", "")
+        match = re.fullmatch(r"ratings/archive/by_date/ratings_archive_(\d{8})\.csv", path)
+        if not match:
             continue
-        response = client.get(BASE_URL.format(year=year), timeout=90)
-        if response.status_code == 404:
-            missing.append(year)
+        stamp = pd.to_datetime(match.group(1), format="%Y%m%d", errors="coerce")
+        if pd.isna(stamp) or stamp.year < start_year - 1 or stamp.year > end_year:
             continue
-        response.raise_for_status()
-        if not response.content:
-            missing.append(year)
+        candidates.append((stamp, path))
+    candidates.sort()
+    if weekly:
+        by_week = {}
+        for stamp, path in candidates:
+            iso = stamp.isocalendar()
+            by_week[(iso.year, iso.week)] = (stamp, path)
+        candidates = sorted(by_week.values())
+    downloaded = []
+    for stamp, upstream_path in candidates:
+        filename = upstream_path.rsplit("/", 1)[-1]
+        local_path = dest / f"torvik_archive_{stamp:%Y%m%d}.csv"
+        if local_path.exists() and local_path.stat().st_size > 0:
             continue
-        path.write_bytes(response.content)
-        downloaded.append(path.name)
+        file_response = client.get(
+            "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_date/" + filename,
+            headers={"User-Agent": USER_AGENT}, timeout=60)
+        file_response.raise_for_status()
+        if file_response.content:
+            local_path.write_bytes(file_response.content)
+            downloaded.append(local_path.name)
+    available_years = {stamp.year for stamp, _ in candidates}
+    missing = [year for year in range(start_year, end_year + 1)
+               if year not in available_years]
     return downloaded, missing
 
 
-def _normalize_archive(frame):
+def _normalize_archive(frame, snapshot_date=None):
     data = frame.copy()
     data.columns = [re.sub(r"[^a-z0-9]+", "_", str(c).strip().lower()).strip("_")
                     for c in data.columns]
@@ -58,6 +87,8 @@ def _normalize_archive(frame):
         if source:
             rename[source] = target
     data = data.rename(columns=rename)
+    if "date" not in data.columns and snapshot_date is not None:
+        data["date"] = snapshot_date
     required = {"team", "date", "adj_o", "adj_d", "tempo"}
     missing = required - set(data.columns)
     if missing:
@@ -67,16 +98,19 @@ def _normalize_archive(frame):
     for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
         if col in data:
             data[col] = pd.to_numeric(data[col], errors="coerce")
-    data = data.dropna(subset=["team", "date", "adj_o", "adj_d", "tempo"])
-    return data
+    return data.dropna(subset=["team", "date", "adj_o", "adj_d", "tempo"])
 
 
 def load_torvik_archive(data_dir=RAW_DIR):
-    """Load all locally cached date-specific Torvik snapshots."""
+    """Load locally cached date-stamped snapshots; ignore legacy season-wide files."""
     frames = []
     for path in sorted(Path(data_dir).glob("torvik_archive_*.csv")):
+        match = re.fullmatch(r"torvik_archive_(\d{8})", path.stem)
+        if not match:
+            continue
+        snapshot_date = pd.to_datetime(match.group(1), format="%Y%m%d")
         try:
-            frames.append(_normalize_archive(pd.read_csv(path)))
+            frames.append(_normalize_archive(pd.read_csv(path), snapshot_date))
         except Exception as exc:
             raise ValueError(f"Could not read {path.name}: {exc}") from exc
     if not frames:
