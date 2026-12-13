@@ -212,9 +212,25 @@ def test_four_factor_layer_disabled_by_default():
 
 def test_home_court_estimate_uses_only_prior_non_neutral_games():
     from src.model import estimate_home_court_points
-    games = sample_games()
-    games["neutral_site"] = False
-    games["points"] = games.apply(lambda row: 80 if row.is_home else 70, axis=1)
+    rows=[]
+    for i in range(10):
+        date=pd.Timestamp("2025-11-01")+pd.Timedelta(days=i)
+        home,away=("Alpha","Beta") if i%2==0 else ("Beta","Alpha")
+        gid=f"venue-{i}"
+        rows.extend([
+            {"game_id":gid,"date":date,"team":home,"opponent":away,"points":80,"opp_points":70,
+             "is_home":True,"is_away":False,"neutral_site":False},
+            {"game_id":gid,"date":date,"team":away,"opponent":home,"points":70,"opp_points":80,
+             "is_home":False,"is_away":True,"neutral_site":False},
+        ])
+    # A neutral-site blowout must not affect the venue estimate.
+    rows.extend([
+        {"game_id":"neutral","date":pd.Timestamp("2025-11-15"),"team":"Alpha","opponent":"Beta","points":120,"opp_points":50,
+         "is_home":True,"is_away":False,"neutral_site":True},
+        {"game_id":"neutral","date":pd.Timestamp("2025-11-15"),"team":"Beta","opponent":"Alpha","points":50,"opp_points":120,
+         "is_home":False,"is_away":True,"neutral_site":True},
+    ])
+    games=pd.DataFrame(rows)
     estimate = estimate_home_court_points(games, "2025-11-20", prior_games=0)
     assert estimate == pytest.approx(5.0)
     future = estimate_home_court_points(games, "2025-11-01", prior_games=0)
