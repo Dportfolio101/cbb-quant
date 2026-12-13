@@ -60,6 +60,34 @@ jobs:
               for item in missing:
                   print(f"  {item}")
           PY
+      - name: Download historical Torvik ratings
+        env:
+          CBD_API_KEY: ${{ secrets.CBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from src.torvik import download_torvik_archives, download_cbbdata_torvik_archive, load_torvik_archive
+          start = int(os.environ["BACKTEST_START_YEAR"])
+          end = int(__import__("pandas").Timestamp.now(tz="UTC").year + (__import__("pandas").Timestamp.now(tz="UTC").month >= 7))
+          downloaded, missing = download_torvik_archives(start_year=start, end_year=end)
+          print(f"Torvik daily archive: {len(downloaded)} files downloaded.")
+          for name in downloaded:
+              print(f"  downloaded: {name}")
+          if missing:
+              print("Torvik source warnings (existing cached files are retained):")
+              for item in missing:
+                  print(f"  {item}")
+          try:
+              frame, message = download_cbbdata_torvik_archive(api_key=os.environ.get("CBD_API_KEY") or None)
+              print(message)
+          except Exception as exc:
+              print(f"CBBData unavailable; continuing with public Torvik archive: {type(exc).__name__}: {exc}")
+          archive = load_torvik_archive()
+          print(f"Usable dated Torvik archive: {len(archive):,} rows across {archive.team.nunique() if not archive.empty else 0} teams.")
+          if archive.empty:
+              print("WARNING: no Torvik archive available; baseline ESPN-only backtest will run.")
+          PY
       - name: Run chronological backtests
         run: python scripts/run_backtest.py
       - name: Upload backtest report
