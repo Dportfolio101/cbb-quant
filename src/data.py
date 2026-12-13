@@ -15,9 +15,9 @@ RELEASES = {
 ALIASES = {
     "game_id": ["game_id", "event_id", "id"], "season": ["season", "season_year"],
     "date": ["game_date", "date", "event_date", "start_date"],
-    "team_id": ["team_id", "espn_team_id"], "team": ["team_display_name", "team_name", "team_location", "team", "school"],
+    "team_id": ["team_id", "espn_team_id"], "team": ["team_location", "team_display_name", "team_name", "team", "school"],
     "opponent_id": ["opponent_team_id", "opp_team_id", "opponent_id"],
-    "opponent": ["opponent_team_display_name", "opponent_team_name", "opponent_display_name", "opponent_name", "opponent", "opp_team"],
+    "opponent": ["opponent_team_location", "opponent_team_display_name", "opponent_team_name", "opponent_display_name", "opponent_name", "opponent", "opp_team"],
     "home_away": ["team_home_away", "home_away", "home_away_flag", "location", "home"],
     "points": ["team_score", "pts", "points", "score", "team_points"],
     "opp_points": ["opponent_team_score", "opp_pts", "opponent_score", "opp_score", "opp_points"],
