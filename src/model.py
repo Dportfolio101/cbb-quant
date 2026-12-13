@@ -44,7 +44,7 @@ def ratings_as_of(games, as_of=None, half_life_days=45, prior_games=5, venue_adj
         return pd.DataFrame()
     if half_life_days <= 0 or prior_games < 0:
         raise ValueError("Invalid decay or prior.")
-    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.now(tz='UTC').tz_localize(None)
     required = ["date", "team", "opponent", "points", "opp_points", "poss_est"]
     missing = set(required) - set(games.columns)
     if missing:
@@ -143,7 +143,7 @@ def estimate_home_court_from_residuals(residuals, as_of=None, home_teams=None,
     required = {"date", "team", "venue", "residual"}
     if residuals is None or residuals.empty or not required.issubset(residuals.columns):
         return fallback
-    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.now(tz='UTC').tz_localize(None)
     d = residuals.loc[residuals.date < cutoff].copy()
     d["team"] = d.team.astype(str)
     d["residual"] = pd.to_numeric(d.residual, errors="coerce")
@@ -210,7 +210,7 @@ def estimate_home_court_points_by_team(team_games, as_of=None, home_teams=None,
         raise ValueError("Invalid home-court decay or shrinkage prior.")
     if team_games.empty or "game_id" not in team_games:
         return {str(t): float(prior_points) for t in (home_teams or [])}
-    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.utcnow().tz_localize(None)
+    cutoff = _cutoff(as_of) if as_of is not None else pd.Timestamp.now(tz='UTC').tz_localize(None)
     d = team_games.loc[team_games.date < cutoff].copy()
     if "neutral_site" in d:
         d = d[d.neutral_site.notna() & ~d.neutral_site.astype(bool)]
