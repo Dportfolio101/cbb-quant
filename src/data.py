@@ -115,11 +115,15 @@ def download_current_espn_season(year, data_dir=RAW_DIR, session=None):
     if not required_team_cols.issubset(teams.columns):
         raise ValueError("Current ESPN team lookup is missing team_id/display_name.")
     team_lookup = teams[["team_id", "display_name"]].drop_duplicates("team_id").copy()
+    if team_lookup["team_id"].nunique() < 300:
+        raise ValueError("Current ESPN team lookup contains fewer than 300 teams.")
 
     boxes = fetch("team_box")
     required_box_cols = {"game_id", "team_id", "opp_team_id", "game_date", "pts", "opp_pts"}
     if not required_box_cols.issubset(boxes.columns):
         raise ValueError("Current ESPN team-box feed is missing required model fields.")
+    if len(boxes) < 500:
+        raise ValueError(f"Current ESPN team-box feed is unexpectedly small ({len(boxes)} rows).")
     boxes = boxes.merge(
         team_lookup.rename(columns={"team_id": "team_id", "display_name": "team_display_name"}),
         on="team_id", how="left", validate="many_to_one"
@@ -139,6 +143,8 @@ def download_current_espn_season(year, data_dir=RAW_DIR, session=None):
     required_game_cols = {"game_id", "game_date", "home_team_id", "away_team_id", "neutral_site"}
     if not required_game_cols.issubset(games.columns):
         raise ValueError("Current ESPN games feed is missing required schedule fields.")
+    if len(games) < 250:
+        raise ValueError(f"Current ESPN schedule feed is unexpectedly small ({len(games)} games).")
     home_lookup = team_lookup.rename(columns={"team_id": "home_team_id", "display_name": "home_display_name"})
     away_lookup = team_lookup.rename(columns={"team_id": "away_team_id", "display_name": "away_display_name"})
     schedule = games.merge(home_lookup, on="home_team_id", how="left", validate="many_to_one")
