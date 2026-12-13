@@ -57,20 +57,8 @@ with st.sidebar:
                     st.success(f"Current Torvik file already loaded: {len(preview)} teams.")
         except Exception as exc:
             st.error(f"Torvik CSV upload failed: {type(exc).__name__}: {exc}")
-    st.info("Torvik's separate raw game-log endpoint is currently protected by a browser challenge (HTTP 403). The dashboard no longer retries it. Current T-Rank ratings are loaded from the CSV upload above; historical HCA continues to use the validated ESPN game history unless a previously cached Torvik game-log file exists.")
-    if st.button("Download free Torvik historical ratings", use_container_width=True):
-        with st.spinner("Downloading historical date-stamped T-Rank snapshots from the public GitHub archive (through April 2023)..."):
-            try:
-                torvik_downloaded, torvik_missing = download_torvik_archives(start_year=start)
-                if torvik_downloaded:
-                    st.success(f"Downloaded {len(torvik_downloaded)} dated Torvik snapshots.")
-                else:
-                    st.info("No new Torvik archive files were needed.")
-                if torvik_missing:
-                    st.warning("Torvik archive files not available for ending seasons: " + ", ".join(map(str, torvik_missing)))
-                st.cache_data.clear(); st.rerun()
-            except Exception as exc:
-                st.error(f"Torvik download failed: {type(exc).__name__}: {exc}")
+    st.info("Torvik's raw game-log endpoint is protected by a browser challenge (HTTP 403), so the dashboard does not retry it. Historical T-Rank snapshots are downloaded automatically in the background. Current-season ratings can be loaded from the CSV upload above; historical HCA uses validated ESPN game history.")
+    st.caption("Historical Torvik snapshots auto-check on startup and refresh in the background every 24 hours. The current-season Torvik CSV remains a manual upload because Bart Torvik blocks automated requests (HTTP 403).")
 
 def initialize_data_if_needed():
     """Bootstrap a fresh cloud/local install with recent seasons instead of a blank dashboard."""
@@ -107,8 +95,17 @@ def cached_standings():
 def cached_future_schedule():
     return load_schedule_games()
 
-@st.cache_data(show_spinner=False)
-def cached_torvik_archive():
+@st.cache_data(ttl="24h", refresh_mode="background", show_spinner=False)
+def cached_torvik_archive(start_year):
+    """Refresh accessible historical Torvik snapshots automatically once per day.
+
+    Streamlit serves the last successful archive immediately while a stale
+    cache entry refreshes in the background. The initial cold start downloads
+    the archive once; no dashboard button is required.
+    """
+    download_torvik_archives(
+        start_year=int(start_year), end_year=2023, weekly=True
+    )
     return load_torvik_archive()
 
 @st.cache_data(show_spinner=False)
@@ -131,7 +128,14 @@ with st.status("Preparing the dashboard...", expanded=True) as startup:
         startup.write("3/4 Reading standings and future schedules...")
         standings, standing_errors = cached_standings()
         future_schedule, future_errors = cached_future_schedule()
-        torvik_archive = cached_torvik_archive()
+        try:
+            torvik_archive = cached_torvik_archive(start)
+            torvik_archive_refresh_error = None
+        except Exception as torvik_exc:
+            # A Torvik source outage must never prevent the ESPN dashboard
+            # from loading. Use the last locally cached archive if available.
+            torvik_archive = load_torvik_archive()
+            torvik_archive_refresh_error = f"{type(torvik_exc).__name__}: {torvik_exc}"
         torvik_game_stats = cached_torvik_game_stats()
         startup.write("4/4 Preparing model features and validating data...")
         conference_standings = prepare_conference_standings(standings)
