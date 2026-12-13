@@ -75,6 +75,7 @@ def auto_sync_data():
         marker_time = now - pd.Timedelta(hours=23) if errors else now
         marker.write_text(marker_time.isoformat())
         st.cache_data.clear()
+        st.cache_resource.clear()
         if errors:
             sync.update(label="Data sync finished with source warnings", state="error")
             for error in errors:
