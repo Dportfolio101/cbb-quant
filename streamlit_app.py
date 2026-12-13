@@ -33,7 +33,11 @@ def auto_sync_data():
             fresh = (now - last).total_seconds() < 24 * 60 * 60
         except Exception:
             fresh = False
-    if fresh:
+    cbbdata_key = os.environ.get("CBD_API_KEY") or st.secrets.get("CBD_API_KEY", "")
+    cbbdata_cache_exists = (RAW_DIR / "cbbdata_torvik_archive.parquet").exists()
+    # If a key is added after the last daily sync, do not wait another day
+    # before creating the first CBBData cache.
+    if fresh and (not cbbdata_key or cbbdata_cache_exists):
         return
 
     errors = []
@@ -67,7 +71,6 @@ def auto_sync_data():
 
         sync.write("Refreshing the CBBData historical Torvik archive...")
         try:
-            cbbdata_key = os.environ.get("CBD_API_KEY") or st.secrets.get("CBD_API_KEY", "")
             cbbdata_frame, cbbdata_message = download_cbbdata_torvik_archive(
                 api_key=cbbdata_key or None
             )
