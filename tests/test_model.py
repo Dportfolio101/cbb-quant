@@ -424,3 +424,16 @@ def test_torvik_backtest_blend_uses_prior_snapshots_only():
     assert not used.empty
     assert (pd.to_datetime(used.torvik_snapshot_date)<used.date).all()
     assert metrics["torvik_blend_comparison"]["games_with_both_team_ratings"]==len(used)
+
+def test_walk_forward_total_calibration_uses_only_prior_dates():
+    from src.backtest import walk_forward_backtest
+    forecasts, metrics = walk_forward_backtest(sample_games(), min_team_games=1, max_games=None)
+    first_date = forecasts.date.min()
+    first = forecasts[forecasts.date == first_date]
+    assert (first.total_calibration_offset == 0).all()
+    assert (first.calibrated_total == first.pred_total).all()
+    for _, same_day in forecasts.groupby("date"):
+        assert same_day.total_calibration_offset.nunique() == 1
+    assert "calibrated_total_mae" in metrics
+    assert metrics["calibrated_total_mae"] >= 0
+
