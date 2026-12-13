@@ -15,8 +15,8 @@ torvik_archive=load_torvik_archive()
 max_games=int(os.environ.get("MAX_GAMES","500"))
 min_team_games=int(os.environ.get("MIN_TEAM_GAMES","3"))
 predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,torvik_archive=torvik_archive)
-factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True,torvik_archive=torvik_archive)
-venue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0,torvik_archive=torvik_archive)
+factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
+venue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0)
 baseline_metrics=dict(metrics)
 metrics["venue_adjustment_experiment"]={
     "baseline_unadjusted_ratings":baseline_metrics,
