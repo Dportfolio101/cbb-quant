@@ -1,8 +1,7 @@
 from pathlib import Path
-import io
 import pandas as pd
 import streamlit as st
-from src.data import RAW_DIR,load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons
+from src.data import RAW_DIR,load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons,download_current_espn_season
 from src.model import ratings_as_of,predict_matchup,estimate_home_court_points
 from src.resume import estimate_wab,project_end_season_wab,conference_power_ratings
 from src.backtest import walk_forward_backtest,build_game_table
@@ -17,49 +16,9 @@ st.title("🏀 CBB Quant")
 st.caption("NCAA men's basketball projections and quantitative betting research")
 with st.sidebar:
     st.header("Model settings")
-    st.caption("Raw data is downloaded from SportsDataverse and stored in this app instance; it is not committed to Git.")
-    start=st.selectbox("First season to download",list(range(2015,2027)),index=7,help="2022 onward is the recommended fast-start range. Older seasons take longer to download.")
-    st.caption(f"Available local data files: {len(list(RAW_DIR.glob('*.parquet')))}")
-    if st.button("Download / update historical data",type="primary",use_container_width=True):
-        with st.spinner("Downloading team box scores and schedules..."):
-            try:
-                downloaded,missing=download_seasons(start_year=start)
-                available = len(list(RAW_DIR.glob("*.parquet")))
-                if downloaded:
-                    st.success(f"Downloaded {len(downloaded)} new files. {available} data files are now available locally.")
-                else:
-                    st.success(f"No new files needed. {available} existing data files are already available locally.")
-                if missing: st.warning("Unavailable assets: "+", ".join(map(str,missing)))
-                st.cache_data.clear(); st.rerun()
-            except Exception as exc: st.error(f"Download failed: {exc}")
-    torvik_upload_year = int(pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7))
-    uploaded_torvik = st.file_uploader(
-        "Upload current Torvik team-results CSV",
-        type=["csv"],
-        help="Upload the full current-season team-results CSV or the full Jsonify export. The 50-row sample is not sufficient."
-    )
-    st.caption("If the Bart Torvik CSV is blocked in your browser, use the [full free Jsonify export](https://www.jsonify.com/datasets/ncaa-division-i-men-s-basketball-advanced-stats-2026-27-5a06355b5589). Email signup is required; upload the full export, not the 50-row sample.")
-    if uploaded_torvik is not None:
-        try:
-            payload = uploaded_torvik.getvalue()
-            preview = normalize_current_torvik_frame(pd.read_csv(io.BytesIO(payload)))
-            if len(preview) < 300:
-                st.error(f"Only {len(preview)} teams were found. Please upload the full Division I team-results CSV, not a sample.")
-            else:
-                target = RAW_DIR / f"torvik_current_{torvik_upload_year}.csv"
-                if not target.exists() or target.read_bytes() != payload:
-                    RAW_DIR.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(payload)
-                    st.cache_data.clear()
-                    st.success(f"Loaded {len(preview)} Torvik teams for season {torvik_upload_year}.")
-                    st.rerun()
-                else:
-                    st.success(f"Current Torvik file already loaded: {len(preview)} teams.")
-        except Exception as exc:
-            st.error(f"Torvik CSV upload failed: {type(exc).__name__}: {exc}")
-    st.info("Torvik's raw game-log endpoint is protected by a browser challenge (HTTP 403), so the dashboard does not retry it. Historical T-Rank snapshots are downloaded automatically in the background. Current-season ratings can be loaded from the CSV upload above; historical HCA uses validated ESPN game history.")
-    st.caption("Historical Torvik snapshots auto-check on startup and refresh in the background every 24 hours. The current-season Torvik CSV remains a manual upload because Bart Torvik blocks automated requests (HTTP 403).")
-
+    st.caption("CBB Quant automatically syncs its data sources. No manual downloads or CSV uploads are required.")
+    st.caption(f"Cached data files: {len(list(RAW_DIR.glob('*.parquet')))}")
+    st.caption("Historical ESPN and Torvik data: 2015 onward. Current-season data refreshes daily.")
 def initialize_data_if_needed():
     """Bootstrap a fresh cloud/local install with recent seasons instead of a blank dashboard."""
     team_files = list(RAW_DIR.glob("team_box_*.parquet"))
