@@ -150,7 +150,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
       "home_win_accuracy":float(((p>=.5)==y).mean()),
       "venue_data_quality":venue_audit,
       "home_court_comparison": {
-        "residual_based_spread_mae": spread_mae,
+        "walk_forward_selected_hca_spread_mae": spread_mae,
         "raw_historical_split_spread_mae": float(np.abs(result.raw_split_margin_error.to_numpy(dtype=float)).mean()),
         "spread_mae_improvement_pct_vs_raw_split": float(100 * (
             np.abs(result.raw_split_margin_error.to_numpy(dtype=float)).mean() - spread_mae
