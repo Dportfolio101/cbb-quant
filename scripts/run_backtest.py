@@ -6,15 +6,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.data import load_team_games,load_schedules,prepare_games
 from src.backtest import walk_forward_backtest
+from src.torvik import load_torvik_archive
 raw,errors=load_team_games(); schedules,schedule_errors=load_schedules()
 if errors or schedule_errors: print("Data warnings:",*(errors+schedule_errors),sep="\n")
 games=prepare_games(raw,schedules)
 if games.empty: raise SystemExit("No team-box Parquet data found in data/raw.")
 max_games=int(os.environ.get("MAX_GAMES","500"))
 min_team_games=int(os.environ.get("MIN_TEAM_GAMES","3"))
-predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
-factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True)
-venue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0)
+torvik_archive=load_torvik_archive()
+print(f"Loaded {len(torvik_archive):,} dated Torvik team snapshots for leakage-safe historical matching.")
+predictions,metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,torvik_archive=torvik_archive)
+no_torvik_predictions,no_torvik_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False)
+metrics["torvik_comparison"]={
+    "with_torvik":metrics.copy(),
+    "espn_only":no_torvik_metrics,
+    "torvik_matched_forecasts":int(predictions["torvik_model_used"].sum()) if not predictions.empty and "torvik_model_used" in predictions else 0,
+}
+factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True,torvik_archive=torvik_archive)
+venue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0,torvik_archive=torvik_archive)
 baseline_metrics=dict(metrics)
 metrics["venue_adjustment_experiment"]={
     "baseline_unadjusted_ratings":baseline_metrics,

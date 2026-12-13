@@ -58,6 +58,14 @@ jobs:
               if not existing:
                   raise SystemExit("No team box score files were downloaded.")
           PY
+      - name: Download public dated Torvik rating archive
+        run: |
+          python - <<'PY'
+          from src.torvik import download_torvik_archives
+          downloaded, missing = download_torvik_archives(start_year=2015, end_year=2023)
+          print(f"Downloaded {len(downloaded)} dated Torvik snapshots.")
+          print(f"Seasons without archived snapshots: {missing}")
+          PY
       - name: Generate Tennessee at Purdue pregame forecast
         run: python scripts/predict_tennessee_purdue.py
       - name: Run chronological backtest
