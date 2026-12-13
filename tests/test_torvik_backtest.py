@@ -31,3 +31,15 @@ def test_torvik_backtest_reports_unmatched_teams():
     forecasts, metrics = evaluate_torvik_backtest(_team_games(), archive)
     assert forecasts.empty
     assert metrics["games_with_unmatched_team_names"] == 1
+
+
+def test_torvik_benchmark_does_not_extrapolate_beyond_archive_end():
+    games = _team_games()
+    games["date"] = pd.Timestamp("2024-01-10")
+    archive = pd.DataFrame([
+        {"date":pd.Timestamp("2023-04-03"),"team":"Alpha","adj_o":110,"adj_d":95,"tempo":68},
+        {"date":pd.Timestamp("2023-04-03"),"team":"Beta","adj_o":105,"adj_d":100,"tempo":70},
+    ])
+    forecasts, metrics = evaluate_torvik_backtest(games, archive)
+    assert forecasts.empty
+    assert "archive coverage window" in metrics["error"]
