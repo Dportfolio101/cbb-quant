@@ -20,7 +20,7 @@ no_torvik_predictions,no_torvik_metrics=walk_forward_backtest(games,min_team_gam
 metrics["torvik_comparison"]={
     "with_torvik":metrics.copy(),
     "espn_only":no_torvik_metrics,
-    "torvik_matched_forecasts":int(predictions.get("torvik_model_used",pd.Series(dtype=bool)).sum()) if not predictions.empty else 0,
+    "torvik_matched_forecasts":int(predictions["torvik_model_used"].sum()) if not predictions.empty and "torvik_model_used" in predictions else 0,
 }
 factor_predictions,factor_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=True,torvik_archive=torvik_archive)
 venue_adjusted_predictions,venue_adjusted_metrics=walk_forward_backtest(games,min_team_games=min_team_games,max_games=max_games,use_four_factors=False,venue_adjustment_points=3.0,torvik_archive=torvik_archive)
