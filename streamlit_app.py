@@ -168,17 +168,29 @@ with pred_tab:
     estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date),home_team=home)
     torvik_hca_estimates = estimate_torvik_hca(torvik_game_stats, pd.Timestamp(game_date), [home]) if not torvik_game_stats.empty else {}
     torvik_hca = torvik_hca_estimates.get(str(home))
+    hca_method = st.selectbox(
+        "Home-court estimation method",
+        ["CBB Quant historical split", "Torvik opponent-adjusted (experimental)", "Average of both (experimental)"],
+        index=0,
+        help="Torvik and blended options are experimental. Keep the default until paired chronological testing establishes whether they improve accuracy."
+    )
+    if hca_method == "Torvik opponent-adjusted (experimental)" and torvik_hca is not None:
+        selected_hca = float(torvik_hca)
+    elif hca_method == "Average of both (experimental)" and torvik_hca is not None:
+        selected_hca = (float(estimated_hca) + float(torvik_hca)) / 2.0
+    else:
+        selected_hca = float(estimated_hca)
     try:
-        f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=estimated_hca)
+        f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=selected_hca)
         a,b,c,d=st.columns(4)
         a.metric(f"{away} projected",f"{f['away_points']:.1f}"); b.metric(f"{home} projected",f"{f['home_points']:.1f}")
         c.metric("Projected total",f"{f['total']:.1f}"); d.metric(f"{home} win probability",f"{f['home_win_prob']:.1%}")
         st.write(f"Projected spread: **{home} {f['home_spread']:+.1f}**")
-        st.caption(f"Projected pace {f['possessions']:.1f} | CBB Quant home-court estimate: {estimated_hca:.2f} points | Pregame sample: {f['away_games']} and {f['home_games']} games.")
+        st.caption(f"Projected pace {f['possessions']:.1f} | Selected HCA: {selected_hca:.2f} points ({hca_method}) | Internal estimate: {estimated_hca:.2f} | Pregame sample: {f['away_games']} and {f['home_games']} games.")
         if torvik_hca is not None:
-            st.info(f"Independent Torvik opponent-adjusted HCA research estimate for {home}: {torvik_hca:.2f} points. Displayed for comparison only; not yet fed into the projection pending backtesting.")
+            st.info(f"Independent Torvik opponent-adjusted HCA research estimate for {home}: {torvik_hca:.2f} points. Available as an experimental projection option; it is not the default pending validation.")
         else:
-            st.caption("Independent Torvik HCA comparison is not loaded. Download Torvik game logs from the sidebar to enable it.")
+            st.caption("Independent Torvik HCA comparison is not loaded. Download Torvik game logs from the sidebar to enable the experimental option.")
         st.warning("Win probabilities are provisional and uncalibrated. Do not treat them as fair prices or betting edges.")
     except Exception as exc: st.error(str(exc))
 with ratings_tab:
