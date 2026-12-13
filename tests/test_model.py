@@ -315,3 +315,16 @@ def test_team_specific_home_court_is_shrunk_toward_league_estimate():
     assert team == pytest.approx(5.0)
     assert team != pytest.approx(league)
 
+
+
+def test_vectorized_home_court_matches_scalar_team_estimate():
+    from src.model import estimate_home_court_points, estimate_home_court_points_by_team
+    games = sample_games()
+    games["neutral_site"] = False
+    games["points"] = games.apply(lambda row: 80 if row.is_home else 70, axis=1)
+    teams = games.loc[games.is_home == True, "team"].astype(str).unique().tolist()
+    estimates = estimate_home_court_points_by_team(games, "2025-11-20", teams)
+    for team in teams:
+        assert estimates[team] == pytest.approx(
+            estimate_home_court_points(games, "2025-11-20", home_team=team)
+        )
