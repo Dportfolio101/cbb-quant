@@ -29,3 +29,20 @@ def test_torvik_returns_empty_without_prior_snapshot():
 def test_torvik_requires_core_columns():
     with pytest.raises(ValueError):
         _normalize_archive(pd.DataFrame({"team": ["Alpha"], "date": ["2025-01-01"]}))
+
+
+def test_archive_date_can_be_inferred_from_snapshot_filename(tmp_path):
+    raw = pd.DataFrame([{"rank": 1, "team": "Alpha", "barthag": .9,
+                         "adj_o": 120, "adj_d": 90, "adj_tempo": 70, "wab": 2.0}])
+    raw.to_csv(tmp_path / "torvik_archive_20230403.csv", index=False)
+    from src.torvik import load_torvik_archive
+    archive = load_torvik_archive(tmp_path)
+    assert archive.date.iloc[0] == pd.Timestamp("2023-04-03")
+    assert archive.loc[0, "wab"] == 2.0
+
+
+def test_legacy_undated_season_file_is_ignored(tmp_path):
+    raw = pd.DataFrame([{"team": "Alpha", "adj_o": 120, "adj_d": 90, "adj_tempo": 70}])
+    raw.to_csv(tmp_path / "torvik_archive_2023.csv", index=False)
+    from src.torvik import load_torvik_archive
+    assert load_torvik_archive(tmp_path).empty
