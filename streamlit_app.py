@@ -36,23 +36,13 @@ with st.sidebar:
         with st.spinner(f"Downloading current {current_season_year} T-Rank table..."):
             try:
                 name = download_current_torvik_ratings(current_season_year)
-                st.success(f"Saved {name}. This current-season file is for live comparison only, not historical backtesting.")
+                st.success(f"Saved {name}. This current-season file is for live comparison only, not historical backtesting. Source: public Torvik ratings mirror.")
                 st.cache_data.clear(); st.rerun()
             except Exception as exc:
                 st.error(f"Current Torvik download failed: {type(exc).__name__}: {exc}")
-    if st.button("Download Torvik game logs for HCA research", use_container_width=True):
-        season_end = int(pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7))
-        with st.spinner("Downloading free Torvik game-level logs for venue analysis..."):
-            try:
-                names, missing_years = download_torvik_game_stats(start_year=start, end_year=season_end)
-                st.success(f"Downloaded {len(names)} Torvik game-log seasons.")
-                if missing_years:
-                    st.warning("Torvik game logs unavailable for seasons: " + ", ".join(map(str, missing_years)))
-                st.cache_data.clear(); st.rerun()
-            except Exception as exc:
-                st.error(f"Torvik game-log download failed: {type(exc).__name__}: {exc}")
+    st.info("Torvik's separate raw game-log endpoint is currently protected by a browser challenge (HTTP 403). The dashboard no longer retries that blocked endpoint. Current and historical T-Rank ratings are downloaded from the public parquet mirror; HCA continues to use the validated ESPN game history unless a previously cached Torvik game-log file exists.")
     if st.button("Download free Torvik historical ratings", use_container_width=True):
-        with st.spinner("Downloading weekly date-stamped T-Rank snapshots (public archive through Apr 2023)..."):
+        with st.spinner("Downloading date-stamped T-Rank snapshots from the public parquet mirror..."):
             try:
                 torvik_downloaded, torvik_missing = download_torvik_archives(start_year=start)
                 if torvik_downloaded:
