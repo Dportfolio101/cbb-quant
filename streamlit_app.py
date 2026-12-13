@@ -78,6 +78,7 @@ def auto_sync_data():
             errors.append(f"Current Torvik ratings: {type(exc).__name__}: {exc}")
 
         marker.write_text(now.isoformat())
+        st.cache_data.clear()
         if errors:
             sync.update(label="Data sync finished with source warnings", state="error")
             for error in errors:
@@ -150,7 +151,7 @@ if errors:
     with st.expander("Data warnings"):
         for item in errors: st.write(item)
 if games.empty:
-    st.warning("No team box-score data found. Use Download / update historical data in the sidebar to retry initialization.")
+    st.warning("No team box-score data found yet. Automatic data sync will retry on the next app refresh.")
     st.markdown("Source: [SportsDataverse / hoopR](https://github.com/sportsdataverse/hoopR-mbb-data).")
     st.stop()
 required={"date","team","opponent","points","opp_points","poss_est"}
@@ -198,7 +199,7 @@ with pred_tab:
         if torvik_hca is not None:
             st.info(f"Independent Torvik opponent-adjusted HCA research estimate for {home}: {torvik_hca:.2f} points. Available as an experimental projection option; it is not the default pending validation.")
         else:
-            st.caption("Independent Torvik HCA comparison is not loaded. Download Torvik game logs from the sidebar to enable the experimental option.")
+            st.caption("Independent Torvik game-log HCA comparison is unavailable from the public feed. The primary HCA estimate uses the automatically refreshed ESPN game history.")
         st.warning("Win probabilities are provisional and uncalibrated. Do not treat them as fair prices or betting edges.")
     except Exception as exc: st.error(str(exc))
 with ratings_tab:
@@ -208,7 +209,7 @@ with ratings_tab:
     torvik_snapshot=torvik_ratings_as_of(torvik_archive,pd.Timestamp(through)) if not torvik_archive.empty else pd.DataFrame()
     if not current_torvik.empty:
         st.subheader(f"Current {current_season_year} Bart Torvik T-Rank")
-        st.caption("Current-season T-Rank benchmark from the uploaded Bart Torvik CSV. It is not a historical pregame snapshot and is excluded from historical backtests.")
+        st.caption("Current-season T-Rank benchmark from the automatically refreshed public feed. It is not a historical pregame snapshot and is excluded from historical backtests.")
         if "as_of_date" in current_torvik.columns:
             latest_torvik_fetch = pd.to_datetime(current_torvik["as_of_date"], errors="coerce").max()
             if pd.notna(latest_torvik_fetch):
@@ -220,7 +221,7 @@ with ratings_tab:
         st.caption(f"Latest archived snapshot strictly before {through}: {torvik_snapshot.torvik_snapshot_date.iloc[0].date()}. This is a separate benchmark, not yet blended into CBB Quant projections.")
         st.dataframe(torvik_snapshot.sort_values("torvik_rank", ascending=True).round(3) if "torvik_rank" in torvik_snapshot else torvik_snapshot.sort_values("torvik_adj_o", ascending=False).round(3), use_container_width=True, hide_index=True)
     else:
-        st.info("No local Torvik archive found for this date. Use the sidebar button to download free date-stamped T-Rank history.")
+        st.info("No local Torvik archive found for this date yet. The automatic daily sync is responsible for loading the date-stamped T-Rank history.")
     if r.empty: st.info("No games available before that cutoff.")
     else:
         view=r.sort_values("off_adj",ascending=False).copy()
@@ -288,7 +289,7 @@ with backtest_tab:
                         else:
                             st.warning(torvik_metrics.get("error", "No Torvik forecasts could be matched."))
                     else:
-                        st.info("Download the dated Torvik archive from the sidebar to enable the independent Torvik backtest.")
+                        st.info("The independent Torvik backtest will become available automatically once the daily ratings archive has synchronized.")
                     if market_file is not None:
                         try:
                             market_rows=pd.read_csv(market_file)
@@ -314,7 +315,7 @@ with backtest_tab:
                             st.download_button("Download paired HCA comparison CSV",
                                 hca_forecasts.to_csv(index=False), "cbb_hca_method_comparison.csv", "text/csv")
                     else:
-                        st.info("Download Torvik game logs from the sidebar to run the paired HCA comparison.")
+                        st.info("The separate Torvik game-log comparison is not available from the public mirror; the ESPN-based HCA backtest remains available.")
                     st.info("These are forecast diagnostics, not betting ROI or evidence of an edge.")
             except Exception as exc: st.error(f"Backtest failed: {exc}")
 with ev_tab:
