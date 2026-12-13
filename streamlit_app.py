@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import pandas as pd
 import streamlit as st
 from src.data import RAW_DIR,load_team_games,load_schedules,load_standings,load_schedule_games,prepare_games,prepare_conference_standings,download_seasons,download_current_espn_season
@@ -109,7 +110,8 @@ def cached_current_torvik(year):
 def cached_torvik_game_stats():
     return load_torvik_game_stats()
 
-auto_sync_data()
+if os.environ.get('CBB_QUANT_DISABLE_AUTO_SYNC') != '1':
+    auto_sync_data()
 with st.status("Preparing the dashboard...", expanded=True) as startup:
     try:
         startup.write("1/4 Reading team box-score files...")
