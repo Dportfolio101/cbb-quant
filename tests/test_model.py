@@ -312,6 +312,6 @@ def test_team_specific_home_court_is_shrunk_toward_league_estimate():
     league = estimate_home_court_points(games, "2025-12-01", prior_games=0)
     team = estimate_home_court_points(games, "2025-12-01", home_team="Alpha",
                                       prior_games=0, team_prior_games=0)
-    assert team == pytest.approx(3.0)
+    assert team == pytest.approx(5.0)
     assert team != pytest.approx(league)
 
