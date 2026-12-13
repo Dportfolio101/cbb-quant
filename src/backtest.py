@@ -2,7 +2,7 @@
 import math
 import numpy as np
 import pandas as pd
-from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_home_court_points_by_team,estimate_home_court_from_residuals,MARGIN_SD_PROVISIONAL
+from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_home_court_points_by_team,estimate_home_court_from_residuals,MARGIN_SD_PROVISIONAL\nfrom .torvik import torvik_ratings_as_of
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -49,7 +49,7 @@ def build_game_table(team_games,return_audit=False):
     table=pd.DataFrame(rows).sort_values(["date","game_id"]).reset_index(drop=True) if rows else pd.DataFrame()
     return (table,audit) if return_audit else table
 
-def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0):
+def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_factors=False,venue_adjustment_points=0.0,torvik_archive=None,torvik_weight=0.25):
     table,venue_audit=build_game_table(team_games,return_audit=True)
     if table.empty: return pd.DataFrame(),{"error":"No paired games with schedule neutral-site metadata. Download schedule files too.","venue_data_quality":venue_audit}
     if max_games: table=table.tail(int(max_games)).copy()
@@ -63,7 +63,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         if date_index==1 or date_index%10==0 or date_index==len(date_groups):
             print(f"Backtest progress: {date_index}/{len(date_groups)} dates; {len(forecasts)} forecasts",flush=True)
         ratings=ratings_as_of(team_games,date,venue_adjustment_points=venue_adjustment_points)
-        if ratings.empty: continue
+        if ratings.empty: continue\n        torvik_snapshot=(torvik_ratings_as_of(torvik_archive,date)\n                         if torvik_archive is not None and not torvik_archive.empty else pd.DataFrame())
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
         history=team_games.loc[team_games.date<date]
         baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
@@ -104,7 +104,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             if game.home not in eligible or game.away not in eligible: continue
             try:
                 pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
-                neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,home_court_points=0.0,use_four_factors=use_four_factors)
+                neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,home_court_points=0.0,use_four_factors=use_four_factors)\n                torvik_pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,\n                    use_four_factors=use_four_factors,torvik_ratings=torvik_snapshot,torvik_weight=torvik_weight)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
             baseline_margin=0.0 if game.neutral else estimated_hca
@@ -115,7 +115,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
               "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
-              "hca_estimation_method":hca_method,"raw_split_hca":raw_hca,
+              "hca_estimation_method":hca_method,"raw_split_hca":raw_hca,\n              "torvik_model_used":bool(torvik_pred["torvik_model_used"]),\n              "torvik_team_match_count":int(torvik_pred["torvik_team_match_count"]),\n              "torvik_snapshot_date":(torvik_snapshot.torvik_snapshot_date.iloc[0] if not torvik_snapshot.empty else pd.NaT),\n              "torvik_pred_margin":torvik_pred["home_margin"],"torvik_pred_total":torvik_pred["total"],\n              "torvik_margin_error":torvik_pred["home_margin"]-margin,"torvik_total_error":torvik_pred["total"]-total,
               "raw_split_margin_error":(neutral_pred["home_margin"]+(0.0 if game.neutral else raw_hca))-margin,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
@@ -185,6 +185,21 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             "calibrated_home_win_brier":float(np.mean((frame.calibrated_home_win_prob.to_numpy(dtype=float)-outcomes)**2)),
         }
 
+    torvik_used = result[result.torvik_model_used.astype(bool)]
+    metrics["torvik_blend_comparison"] = {
+        "configured_weight": float(torvik_weight),
+        "games_with_both_team_ratings": int(len(torvik_used)),
+        "coverage_pct": float(100 * len(torvik_used) / len(result)) if len(result) else 0.0,
+        "snapshot_start": str(torvik_used.torvik_snapshot_date.min().date()) if not torvik_used.empty else None,
+        "snapshot_end": str(torvik_used.torvik_snapshot_date.max().date()) if not torvik_used.empty else None,
+        "baseline_spread_mae_on_matched_games": float(torvik_used.margin_error.abs().mean()) if not torvik_used.empty else None,
+        "torvik_blend_spread_mae": float(torvik_used.torvik_margin_error.abs().mean()) if not torvik_used.empty else None,
+        "spread_mae_change": float(torvik_used.torvik_margin_error.abs().mean() - torvik_used.margin_error.abs().mean()) if not torvik_used.empty else None,
+        "baseline_total_mae_on_matched_games": float(torvik_used.total_error.abs().mean()) if not torvik_used.empty else None,
+        "torvik_blend_total_mae": float(torvik_used.torvik_total_error.abs().mean()) if not torvik_used.empty else None,
+        "total_mae_change": float(torvik_used.torvik_total_error.abs().mean() - torvik_used.total_error.abs().mean()) if not torvik_used.empty else None,
+        "note": "Matched-game comparison only; blend uses the latest archive snapshot strictly before game date. Negative MAE change is better."
+    }
     metrics["diagnostics"] = {
         "venue": {
             "non_neutral_home_games":segment_summary(result[~result.neutral.astype(bool)]),
