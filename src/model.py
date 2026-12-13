@@ -1,5 +1,7 @@
 """Opponent-adjusted team strength and a pregame-only four-factor matchup layer."""
 import math
+import re
+import unicodedata
 import numpy as np
 import pandas as pd
 
@@ -331,9 +333,53 @@ def _four_factor_efficiencies(ratings, away, home):
     return away_eff, home_eff
 
 
+def _team_match_key(value):
+    """Normalize common ESPN/Torvik naming differences without fuzzy guessing."""
+    text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode("ascii")
+    text = text.lower().replace("&", " and ")
+    text = re.sub(r"\\buniversity\\b", "", text)
+    text = re.sub(r"\\b(st|saint)\\b", "saint", text)
+    key = re.sub(r"[^a-z0-9]", "", text)
+    aliases = {
+        "uconn": "connecticut", "connecticut": "connecticut",
+        "olemiss": "mississippi", "mississippi": "mississippi",
+        "smu": "southernmethodist", "southernmethodist": "southernmethodist",
+        "lsu": "louisianastate", "louisianastate": "louisianastate",
+        "unc": "northcarolina", "northcarolina": "northcarolina",
+        "ncstate": "northcarolinastate", "northcarolinastate": "northcarolinastate",
+        "ucf": "centralflorida", "centralflorida": "centralflorida",
+        "utsa": "texassanantonio", "texassanantonio": "texassanantonio",
+        "tcu": "texaschristian", "texaschristian": "texaschristian",
+        "byu": "brighamyoung", "brighamyoung": "brighamyoung",
+        "vcu": "virginiacommonwealth", "virginiacommonwealth": "virginiacommonwealth",
+        "unlv": "nevadaLasVegas".lower(), "nevadalasvegas": "nevadalasvegas",
+        "pitt": "pittsburgh", "pittsburgh": "pittsburgh",
+        "miami": "miamifl", "miamifl": "miamifl",
+    }
+    return aliases.get(key, key)
+
+
+def _torvik_team_index(torvik_ratings):
+    if torvik_ratings is None or torvik_ratings.empty:
+        return {}
+    required = {"team", "torvik_adj_o", "torvik_adj_d"}
+    if not required.issubset(torvik_ratings.columns):
+        return {}
+    indexed = {}
+    for row in torvik_ratings.itertuples(index=False):
+        key = _team_match_key(row.team)
+        if key and key not in indexed:
+            indexed[key] = row
+        elif key:
+            # Ambiguous normalized keys are deliberately removed rather than guessed.
+            indexed[key] = None
+    return {key: value for key, value in indexed.items() if value is not None}
+
+
 def predict_matchup(ratings, away, home, neutral=False,
                     home_court_points=HOME_COURT_POINTS,
-                    margin_sd=MARGIN_SD_PROVISIONAL, use_four_factors=False):
+                    margin_sd=MARGIN_SD_PROVISIONAL, use_four_factors=False,
+                    torvik_ratings=None, torvik_weight=0.25):
     if ratings.empty:
         raise ValueError("No historical games available before prediction date.")
     if margin_sd <= 0:
@@ -346,6 +392,30 @@ def predict_matchup(ratings, away, home, neutral=False,
     league = float((ratings.off_adj.mean() + ratings.def_adj.mean()) / 2)
     away_base = float(np.clip(a.off_adj + h.def_adj - league, 80, 135))
     home_base = float(np.clip(h.off_adj + a.def_adj - league, 80, 135))
+    torvik_used = False
+    torvik_match_coverage = 0
+    if torvik_ratings is not None and not torvik_ratings.empty:
+        if not 0.0 <= float(torvik_weight) <= 1.0:
+            raise ValueError("torvik_weight must be between 0 and 1.")
+        torvik_index = _torvik_team_index(torvik_ratings)
+        torvik_away = torvik_index.get(_team_match_key(away))
+        torvik_home = torvik_index.get(_team_match_key(home))
+        torvik_match_coverage = int(torvik_away is not None) + int(torvik_home is not None)
+        if torvik_away is not None and torvik_home is not None and torvik_weight > 0:
+            torvik_league = float((pd.to_numeric(torvik_ratings.torvik_adj_o, errors="coerce").mean()
+                                   + pd.to_numeric(torvik_ratings.torvik_adj_d, errors="coerce").mean()) / 2)
+            torvik_away_eff = float(torvik_away.torvik_adj_o) + float(torvik_home.torvik_adj_d) - torvik_league
+            torvik_home_eff = float(torvik_home.torvik_adj_o) + float(torvik_away.torvik_adj_d) - torvik_league
+            weight = float(torvik_weight)
+            away_base = (1 - weight) * away_base + weight * torvik_away_eff
+            home_base = (1 - weight) * home_base + weight * torvik_home_eff
+            torvik_used = True
+            torvik_tempos = [getattr(torvik_away, "torvik_tempo", np.nan),
+                             getattr(torvik_home, "torvik_tempo", np.nan)]
+            valid_tempos = [float(v) for v in torvik_tempos if pd.notna(v) and np.isfinite(float(v))]
+            if len(valid_tempos) == 2:
+                torvik_pace = float(np.mean(valid_tempos))
+                pace = float(np.clip((1 - weight) * pace + weight * torvik_pace, 55, 82))
     factor = _four_factor_efficiencies(ratings, away, home) if use_four_factors else None
     if factor is not None:
         away_factor, home_factor = factor
@@ -367,7 +437,7 @@ def predict_matchup(ratings, away, home, neutral=False,
         "home_spread": float(-margin), "home_win_prob": float(probability),
         "away_win_prob": float(1 - probability), "possessions": pace,
         "away_games": int(a.games), "home_games": int(h.games),
-        "four_factor_model_used": factor is not None,
+        "four_factor_model_used": factor is not None,\n        "torvik_model_used": torvik_used, "torvik_team_match_count": torvik_match_coverage,\n        "torvik_blend_weight": float(torvik_weight) if torvik_used else 0.0,
         "four_factor_blend": FOUR_FACTOR_BLEND if factor is not None else 0.0,
         "away_four_factor_efficiency": None if away_factor is None else float(away_factor),
         "home_four_factor_efficiency": None if home_factor is None else float(home_factor),
