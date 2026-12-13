@@ -108,8 +108,11 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             try:
                 pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
                 neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,home_court_points=0.0,use_four_factors=use_four_factors)
-                torvik_pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,
-                    use_four_factors=use_four_factors,torvik_ratings=torvik_snapshot,torvik_weight=torvik_weight)
+                if torvik_snapshot.empty:
+                    torvik_pred=pred
+                else:
+                    torvik_pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,
+                        use_four_factors=use_four_factors,torvik_ratings=torvik_snapshot,torvik_weight=torvik_weight)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
             baseline_margin=0.0 if game.neutral else estimated_hca
