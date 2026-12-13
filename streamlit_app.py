@@ -55,7 +55,7 @@ with st.sidebar:
                     st.success(f"Current Torvik file already loaded: {len(preview)} teams.")
         except Exception as exc:
             st.error(f"Torvik CSV upload failed: {type(exc).__name__}: {exc}")
-    st.info("Torvik's separate raw game-log endpoint is currently protected by a browser challenge (HTTP 403). The dashboard no longer retries that blocked endpoint. Current and historical T-Rank ratings are downloaded from the public parquet mirror; HCA continues to use the validated ESPN game history unless a previously cached Torvik game-log file exists.")
+    st.info("Torvik's separate raw game-log endpoint is currently protected by a browser challenge (HTTP 403). The dashboard no longer retries it. Current T-Rank ratings are loaded from the CSV upload above; historical HCA continues to use the validated ESPN game history unless a previously cached Torvik game-log file exists.")
     if st.button("Download free Torvik historical ratings", use_container_width=True):
         with st.spinner("Downloading historical date-stamped T-Rank snapshots from the public GitHub archive (through April 2023)..."):
             try:
