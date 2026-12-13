@@ -4,6 +4,7 @@ The upstream archive contains daily snapshots (2014-15 onward). We only ever
 select snapshots strictly earlier than the requested prediction date.
 """
 from pathlib import Path
+import io
 import re
 import pandas as pd
 import requests
@@ -13,60 +14,69 @@ BASE_URL = "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/r
 ARCHIVE_TREE_URL = "https://api.github.com/repos/andreweatherman/toRvik-data/git/trees/main?recursive=1"
 ARCHIVE_RAW_BASE = "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_date/"
 USER_AGENT = "Mozilla/5.0 (compatible; CBBQuant/1.0)"
+PUBLIC_MIRROR = "https://basketball-data.billmill.org/ncaam"
+FIRST_DAILY_SEASON = 2010
 
 
-def download_torvik_archives(start_year=2015, end_year=2023, data_dir=RAW_DIR,
-                              session=None, weekly=True):
-    """Download dated historical snapshots from the public GitHub archive.
+def _mirror_parquet(dataset, season, session):
+    """Fetch one public parquet partition from the community-maintained mirror."""
+    url = f"{PUBLIC_MIRROR}/{dataset}/season={int(season)}/data.parquet"
+    response = session.get(url, headers={"User-Agent": USER_AGENT}, timeout=90)
+    response.raise_for_status()
+    if not response.content:
+        raise ValueError(f"Empty parquet response from {url}")
+    return pd.read_parquet(io.BytesIO(response.content))
 
-    Archive coverage currently ends in April 2023. Years are season-ending
-    years; this function never requests the blocked Bart Torvik website.
+
+def download_torvik_archives(start_year=2015, end_year=2027, data_dir=RAW_DIR,
+                              session=None, weekly=False):
+    """Download date-stamped Torvik daily ratings from the public parquet mirror.
+
+    Historical seasons are downloaded once. The current season is refreshed
+    each time this function runs (the caller limits runs to once per day).
+    The old GitHub CSV archive remains a fallback for historical seasons.
     """
-    start_year = int(start_year)
-    end_year = min(int(end_year or 2023), 2023)
-    if start_year < 2015 or end_year < start_year:
-        raise ValueError("Invalid Torvik archive season range (2015-2023).")
+    start_year = max(FIRST_DAILY_SEASON, int(start_year))
+    end_year = int(end_year or pd.Timestamp.utcnow().year + 1)
     dest = Path(data_dir)
     dest.mkdir(parents=True, exist_ok=True)
     client = session or requests.Session()
-    response = client.get(ARCHIVE_TREE_URL,
-                          headers={"User-Agent": USER_AGENT}, timeout=60)
-    response.raise_for_status()
-    candidates = []
-    for item in response.json().get("tree", []):
-        path = item.get("path", "")
-        match = re.fullmatch(r"ratings/archive/by_date/ratings_archive_(\d{8})\.csv", path)
-        if not match:
+    current_season = int(pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7))
+    downloaded, missing = [], []
+    for season in range(start_year, end_year + 1):
+        local_path = dest / f"torvik_daily_{season}.parquet"
+        if local_path.exists() and local_path.stat().st_size > 0 and season != current_season:
             continue
-        stamp = pd.to_datetime(match.group(1), format="%Y%m%d", errors="coerce")
-        if pd.isna(stamp) or stamp.year < start_year - 1 or stamp.year > end_year:
-            continue
-        candidates.append((stamp, path))
-    candidates.sort()
-    if weekly:
-        by_week = {}
-        for stamp, path in candidates:
-            iso = stamp.isocalendar()
-            by_week[(iso.year, iso.week)] = (stamp, path)
-        candidates = sorted(by_week.values())
-    downloaded = []
-    for stamp, upstream_path in candidates:
-        filename = upstream_path.rsplit("/", 1)[-1]
-        local_path = dest / f"torvik_archive_{stamp:%Y%m%d}.csv"
-        if local_path.exists() and local_path.stat().st_size > 0:
-            continue
-        file_response = client.get(
-            ARCHIVE_RAW_BASE + filename,
-            headers={"User-Agent": USER_AGENT}, timeout=60)
-        file_response.raise_for_status()
-        if file_response.content:
-            local_path.write_bytes(file_response.content)
+        try:
+            frame = _mirror_parquet("torvik/torvik_ratings_daily", season, client)
+            normalized = _normalize_archive(frame)
+            if normalized.empty or normalized.team.nunique() < 300:
+                raise ValueError(f"Season {season} returned fewer than 300 Division I teams.")
+            temp_path = local_path.with_suffix(".parquet.tmp")
+            frame.to_parquet(temp_path, index=False)
+            temp_path.replace(local_path)
             downloaded.append(local_path.name)
-    available_years = {stamp.year for stamp, _ in candidates}
-    missing = [year for year in range(start_year, end_year + 1)
-               if year not in available_years]
+        except Exception as exc:
+            if local_path.exists() and local_path.stat().st_size > 0:
+                continue
+            missing.append(f"{season}: {type(exc).__name__}: {exc}")
     return downloaded, missing
 
+
+def download_current_torvik_ratings(year, data_dir=RAW_DIR, session=None):
+    """Automatically download current-season T-Rank ratings from the public mirror."""
+    client = session or requests.Session()
+    frame = _mirror_parquet("torvik/torvik_team_results", int(year), client)
+    normalized = normalize_current_torvik_frame(frame)
+    if len(normalized) < 300:
+        raise ValueError(f"Current Torvik feed returned only {len(normalized)} teams.")
+    dest = Path(data_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    path = dest / f"torvik_current_{int(year)}.csv"
+    temp_path = path.with_suffix(".csv.tmp")
+    normalized.to_csv(temp_path, index=False)
+    temp_path.replace(path)
+    return normalized
 
 def _normalize_archive(frame, snapshot_date=None):
     data = frame.copy()
@@ -108,8 +118,13 @@ def _normalize_archive(frame, snapshot_date=None):
 
 
 def load_torvik_archive(data_dir=RAW_DIR):
-    """Load locally cached date-stamped snapshots; ignore legacy season-wide files."""
+    """Load cached daily Torvik ratings, preferring full parquet season partitions."""
     frames = []
+    for path in sorted(Path(data_dir).glob("torvik_daily_*.parquet")):
+        try:
+            frames.append(_normalize_archive(pd.read_parquet(path)))
+        except Exception as exc:
+            raise ValueError(f"Could not read {path.name}: {exc}") from exc
     for path in sorted(Path(data_dir).glob("torvik_archive_*.csv")):
         match = re.fullmatch(r"torvik_archive_(\d{8})", path.stem)
         if not match:
@@ -124,7 +139,6 @@ def load_torvik_archive(data_dir=RAW_DIR):
     return (pd.concat(frames, ignore_index=True)
             .drop_duplicates(["date", "team"], keep="last")
             .sort_values(["date", "team"]).reset_index(drop=True))
-
 
 def torvik_ratings_as_of(archive, as_of):
     """Return the latest available T-Rank snapshot strictly before as_of."""
@@ -149,18 +163,6 @@ def torvik_ratings_as_of(archive, as_of):
     keep += [c for c in ("torvik_barthag", "torvik_rank", "torvik_wab") if c in result]
     return result[keep].reset_index(drop=True)
 
-
-
-def download_current_torvik_ratings(year, data_dir=RAW_DIR, session=None):
-    """No automated current-season download is available from permitted sources.
-
-    Upload the official season CSV through the dashboard instead. This method
-    intentionally fails fast and never retries endpoints returning HTTP 403.
-    """
-    raise RuntimeError(
-        "Automated current Torvik downloads are blocked from the hosted app. "
-        "Upload the current-season team-results CSV in the dashboard instead."
-    )
 
 
 def normalize_current_torvik_frame(frame):
@@ -201,7 +203,7 @@ def normalize_current_torvik_frame(frame):
 
 
 def load_current_torvik_ratings(year, data_dir=RAW_DIR):
-    """Load manually uploaded current-season ratings; never use for backtests."""
+    """Load automatically cached current-season Torvik ratings."""
     path = Path(data_dir) / f"torvik_current_{int(year)}.csv"
     if not path.exists() or path.stat().st_size == 0:
         return pd.DataFrame()
