@@ -15,6 +15,7 @@ on:
       - "tests/test_model.py"
       - "tests/test_resume.py"
       - "scripts/run_backtest.py"
+      - "scripts/run_model_grid.py"
       - "scripts/predict_tennessee_purdue.py"
   workflow_dispatch:
     inputs:
@@ -80,12 +81,18 @@ jobs:
         env:
           MAX_GAMES: ${{ github.event.inputs.max_games || '5000' }}
         run: python scripts/run_backtest.py
+      - name: Compare Torvik weights and four-factor variants with chronological holdout
+        env:
+          GRID_MAX_GAMES: "2500"
+        run: python scripts/run_model_grid.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cbb-real-data-backtest
           path: |
             data/processed/backtest_metrics.json
+            data/processed/model_grid_search.json
+            data/processed/model_grid_search.csv
             data/processed/tennessee_purdue_forecast.json
             data/processed/walk_forward_predictions.csv
             data/processed/walk_forward_predictions_four_factor_experiment.csv
