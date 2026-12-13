@@ -10,7 +10,7 @@ from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
 from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, load_current_torvik_ratings, normalize_current_torvik_frame
 from src.torvik_backtest import evaluate_torvik_backtest
-from src.torvik_hca import download_game_stats as download_torvik_game_stats, load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
+from src.torvik_hca import load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -47,6 +47,7 @@ with st.sidebar:
             else:
                 target = RAW_DIR / f"torvik_current_{torvik_upload_year}.csv"
                 if not target.exists() or target.read_bytes() != payload:
+                    RAW_DIR.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(payload)
                     st.cache_data.clear()
                     st.success(f"Loaded {len(preview)} Torvik teams for season {torvik_upload_year}.")
@@ -205,7 +206,7 @@ with ratings_tab:
     torvik_snapshot=torvik_ratings_as_of(torvik_archive,pd.Timestamp(through)) if not torvik_archive.empty else pd.DataFrame()
     if not current_torvik.empty:
         st.subheader(f"Current {current_season_year} Bart Torvik T-Rank")
-        st.caption("Current-season T-Rank benchmark from the public basketball-data mirror of Bart Torvik ratings. It is not a historical pregame snapshot and is excluded from historical backtests.")
+        st.caption("Current-season T-Rank benchmark from the uploaded Bart Torvik CSV. It is not a historical pregame snapshot and is excluded from historical backtests.")
         if "as_of_date" in current_torvik.columns:
             latest_torvik_fetch = pd.to_datetime(current_torvik["as_of_date"], errors="coerce").max()
             if pd.notna(latest_torvik_fetch):
