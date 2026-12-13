@@ -19,25 +19,72 @@ with st.sidebar:
     st.caption("CBB Quant automatically syncs its data sources. No manual downloads or CSV uploads are required.")
     st.caption(f"Cached data files: {len(list(RAW_DIR.glob('*.parquet')))}")
     st.caption("Historical ESPN and Torvik data: 2015 onward. Current-season data refreshes daily.")
-def initialize_data_if_needed():
-    """Bootstrap a fresh cloud/local install with recent seasons instead of a blank dashboard."""
-    team_files = list(RAW_DIR.glob("team_box_*.parquet"))
-    if team_files:
+def auto_sync_data():
+    """Automatically refresh all model inputs once per day, without user actions."""
+    now = pd.Timestamp.utcnow()
+    current_year = int(now.year + (now.month >= 7))
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    marker = RAW_DIR / ".last_auto_sync"
+    required_current = [
+        RAW_DIR / f"team_box_{current_year}.parquet",
+        RAW_DIR / f"mbb_schedule_{current_year}.parquet",
+        RAW_DIR / f"torvik_current_{current_year}.csv",
+        RAW_DIR / f"torvik_daily_{current_year}.parquet",
+    ]
+    fresh = False
+    if marker.exists() and all(path.exists() and path.stat().st_size > 0 for path in required_current):
+        try:
+            last = pd.Timestamp(marker.read_text().strip())
+            fresh = (now - last).total_seconds() < 24 * 60 * 60
+        except Exception:
+            fresh = False
+    if fresh:
         return
-    st.info("First-time setup: downloading recent public CBB data (2022 onward). This can take a few minutes.")
-    progress = st.progress(0, text="Connecting to the public data source...")
-    try:
-        progress.progress(15, text="Downloading team box scores, schedules, and standings...")
-        downloaded, missing = download_seasons(start_year=2022)
-        progress.progress(100, text="Download complete.")
-        if missing:
-            st.warning("Some optional/source seasons were unavailable: " + ", ".join(map(str, missing)))
-        st.success(f"Initialized dashboard with {len(downloaded)} data files.")
-    except Exception as exc:
-        st.error(f"Initial data download failed: {exc}")
-        st.info("You can retry using **Download / update historical data** in the sidebar.")
-        st.stop()
 
+    errors = []
+    with st.status("Automatically syncing CBB data sources...", expanded=False) as sync:
+        sync.write("Updating historical ESPN team boxes and schedules (2015 onward)...")
+        try:
+            downloaded, missing = download_seasons(start_year=2015, end_year=current_year)
+            sync.write(f"Historical ESPN sync complete: {len(downloaded)} new files.")
+            if missing:
+                sync.write(f"Some older release assets are unavailable: {len(missing)}.")
+        except Exception as exc:
+            errors.append(f"Historical ESPN: {type(exc).__name__}: {exc}")
+
+        sync.write(f"Refreshing live ESPN data for season {current_year}...")
+        try:
+            live_files = download_current_espn_season(current_year)
+            sync.write("Live ESPN data refreshed: " + ", ".join(live_files))
+        except Exception as exc:
+            errors.append(f"Current ESPN: {type(exc).__name__}: {exc}")
+
+        sync.write("Refreshing Torvik daily ratings and historical snapshots...")
+        try:
+            torvik_files, torvik_missing = download_torvik_archives(
+                start_year=2015, end_year=current_year
+            )
+            sync.write(f"Torvik daily archive refreshed: {len(torvik_files)} files.")
+            if torvik_missing:
+                errors.append("Torvik archive gaps: " + "; ".join(torvik_missing[:5]))
+        except Exception as exc:
+            errors.append(f"Torvik archive: {type(exc).__name__}: {exc}")
+
+        sync.write(f"Refreshing current-season Torvik team ratings for {current_year}...")
+        try:
+            ratings = download_current_torvik_ratings(current_year)
+            sync.write(f"Current Torvik ratings loaded for {len(ratings)} teams.")
+        except Exception as exc:
+            errors.append(f"Current Torvik ratings: {type(exc).__name__}: {exc}")
+
+        marker.write_text(now.isoformat())
+        if errors:
+            sync.update(label="Data sync finished with source warnings", state="error")
+            for error in errors:
+                st.warning(error)
+            st.info("The dashboard will continue using previously cached data where available and retry the sync within 24 hours.")
+        else:
+            sync.update(label="All CBB data sources synchronized", state="complete")
 @st.cache_data(show_spinner=False)
 def cached_team_games():
     return load_team_games()
