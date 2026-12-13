@@ -377,3 +377,50 @@ def test_home_court_estimate_weights_recent_venue_performance_more_heavily():
         prior_games=0, team_prior_games=0, half_life_days=30,
     )
     assert estimates["Alpha"] > 4.5
+
+
+def test_torvik_blend_activates_only_when_both_teams_match():
+    ratings=ratings_as_of(sample_games(),"2025-11-20")
+    torvik=pd.DataFrame([
+        {"team":"Connecticut","torvik_adj_o":118.0,"torvik_adj_d":92.0,"torvik_tempo":69.0},
+        {"team":"Alpha","torvik_adj_o":105.0,"torvik_adj_d":101.0,"torvik_tempo":71.0},
+        {"team":"Beta","torvik_adj_o":108.0,"torvik_adj_d":98.0,"torvik_tempo":70.0},
+    ])
+    base=predict_matchup(ratings,"Beta","Alpha")
+    blended=predict_matchup(ratings,"Beta","Alpha",torvik_ratings=torvik,torvik_weight=0.25)
+    assert blended["torvik_model_used"] is True
+    assert blended["torvik_team_match_count"]==2
+    assert blended["torvik_blend_weight"]==pytest.approx(0.25)
+    assert blended["home_margin"] != pytest.approx(base["home_margin"])
+
+
+def test_torvik_blend_falls_back_when_either_team_is_unmatched():
+    ratings=ratings_as_of(sample_games(),"2025-11-20")
+    torvik=pd.DataFrame([
+        {"team":"Alpha","torvik_adj_o":110.0,"torvik_adj_d":95.0,"torvik_tempo":68.0},
+    ])
+    base=predict_matchup(ratings,"Beta","Alpha")
+    candidate=predict_matchup(ratings,"Beta","Alpha",torvik_ratings=torvik)
+    assert candidate["torvik_model_used"] is False
+    assert candidate["torvik_team_match_count"]==1
+    assert candidate["home_margin"]==pytest.approx(base["home_margin"])
+
+
+def test_torvik_backtest_blend_uses_prior_snapshots_only():
+    from src.backtest import walk_forward_backtest
+    games=sample_games()
+    archive_rows=[]
+    for date, values in [
+        ("2025-11-02",{"Alpha":(112,96,68),"Beta":(108,99,69),"Gamma":(105,101,70)}),
+        ("2025-11-06",{"Alpha":(113,95,68),"Beta":(109,98,69),"Gamma":(106,100,70)}),
+        ("2025-11-10",{"Alpha":(114,94,68),"Beta":(110,97,69),"Gamma":(107,99,70)}),
+    ]:
+        for team,(off,deff,tempo) in values.items():
+            archive_rows.append({"date":pd.Timestamp(date),"team":team,"adj_o":off,"adj_d":deff,"tempo":tempo})
+    forecasts,metrics=walk_forward_backtest(
+        games,min_team_games=1,max_games=None,torvik_archive=pd.DataFrame(archive_rows)
+    )
+    used=forecasts[forecasts.torvik_model_used]
+    assert not used.empty
+    assert (pd.to_datetime(used.torvik_snapshot_date)<used.date).all()
+    assert metrics["torvik_blend_comparison"]["games_with_both_team_ratings"]==len(used)
