@@ -9,7 +9,7 @@ from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
 from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, download_current_torvik_ratings, load_current_torvik_ratings
 from src.torvik_backtest import evaluate_torvik_backtest
-from src.torvik_hca import download_game_stats as download_torvik_game_stats, load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca
+from src.torvik_hca import download_game_stats as download_torvik_game_stats, load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca, compare_hca_backtest
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -275,6 +275,22 @@ with backtest_tab:
                             st.dataframe(matched[["date","home","away","pred_margin","home_spread","pred_total","total","home_win_prob","calibrated_home_win_prob","market_home_win_prob"]].tail(100),use_container_width=True,hide_index=True)
                         except Exception as market_exc:
                             st.error(f"Closing-market comparison failed: {market_exc}")
+                    if not torvik_game_stats.empty:
+                        st.subheader("Paired home-court method comparison")
+                        st.caption("Same CBB Quant neutral-court predictions and same held-out games; only the HCA estimator changes. Both methods use prior dates only.")
+                        with st.spinner("Comparing internal HCA with Torvik opponent-adjusted HCA..."):
+                            hca_forecasts, hca_metrics = compare_hca_backtest(
+                                games, torvik_game_stats, max_games=maximum, min_team_games=minimum
+                            )
+                        if hca_forecasts.empty:
+                            st.warning(hca_metrics.get("error", "No HCA comparison forecasts."))
+                        else:
+                            st.json(hca_metrics)
+                            st.dataframe(hca_forecasts.tail(100), use_container_width=True, hide_index=True)
+                            st.download_button("Download paired HCA comparison CSV",
+                                hca_forecasts.to_csv(index=False), "cbb_hca_method_comparison.csv", "text/csv")
+                    else:
+                        st.info("Download Torvik game logs from the sidebar to run the paired HCA comparison.")
                     st.info("These are forecast diagnostics, not betting ROI or evidence of an edge.")
             except Exception as exc: st.error(f"Backtest failed: {exc}")
 with ev_tab:
