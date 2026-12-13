@@ -44,18 +44,28 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements.txt
-      - name: Smoke-test public historical Torvik GitHub archive
+      - name: Download multi-season public historical Torvik archive
+        env:
+          START_YEAR: ${{ github.event.inputs.start_year || '2015' }}
         run: |
           python - <<'PY'
+          import os
+          from datetime import datetime, timezone
           from src.torvik import download_torvik_archives, load_torvik_archive
+          now = datetime.now(timezone.utc)
+          end_year = now.year + (now.month >= 7)
+          start_year = int(os.environ["START_YEAR"])
           downloaded, missing = download_torvik_archives(
-              start_year=2022, end_year=2022, data_dir="data/raw", weekly=True
+              start_year=start_year, end_year=end_year, data_dir="data/raw", weekly=True
           )
           archive = load_torvik_archive("data/raw")
           if archive.empty:
-              raise SystemExit("Historical Torvik GitHub archive returned no dated snapshots.")
-          print(f"Historical snapshots downloaded: {len(downloaded)}; missing seasons={missing}")
-          print(f"Archive rows={len(archive)}; dates={archive.date.min()} through {archive.date.max()}")
+              raise SystemExit("Historical Torvik archive returned no dated snapshots.")
+          print(f"Requested seasons: {start_year}-{end_year}")
+          print(f"New snapshots downloaded: {len(downloaded)}; missing seasons={missing}")
+          print(f"Combined archive rows={len(archive):,}; teams={archive.team.nunique():,}; dates={archive.date.min()} through {archive.date.max()}")
+          if archive.date.nunique() < 100:
+              raise SystemExit("Torvik archive has fewer than 100 dated snapshots; refusing to run an under-covered grid search.")
           PY
       - name: Sync CBBData historical Torvik archive
         env:
