@@ -1,8 +1,8 @@
-"""Chronological grid search for Torvik blend and four-factor settings.
+"""Chronological grid search for Torvik blend weights.
 
 The first 60% of common, Torvik-covered forecast dates selects candidate
-settings. The final 40% is held out. Scoring uses the actual Torvik-blended
-prediction columns, never the separate non-Torvik baseline columns.
+weights. The final 40% is held out. The four-factor experiment remains excluded
+because it previously underperformed the baseline and materially multiplies runtime.
 """
 import json
 import os
@@ -44,9 +44,9 @@ def main():
         raise SystemExit("No dated Torvik archive available; refusing to score fallback-only candidates.")
     max_games = int(os.environ.get("GRID_MAX_GAMES", "2500"))
 
-    weights = [0.0, 0.10, 0.20, 0.30]
+    weights = [0.10, 0.20, 0.30, 0.40]
     candidates = []
-    for use_four_factors in (False, True):
+    for use_four_factors in (False,):
         for weight in weights:
             print(f"GRID candidate: torvik_weight={weight:.2f}, four_factors={use_four_factors}", flush=True)
             predictions, metrics = walk_forward_backtest(
