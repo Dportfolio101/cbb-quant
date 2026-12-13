@@ -337,8 +337,8 @@ def _team_match_key(value):
     """Normalize common ESPN/Torvik naming differences without fuzzy guessing."""
     text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode("ascii")
     text = text.lower().replace("&", " and ")
-    text = re.sub(r"\buniversity\\b", "", text)
-    text = re.sub(r"\b(st|saint)\\b", "saint", text)
+    text = re.sub(r"\b(university|of|the)\b", "", text)
+    text = re.sub(r"\b(st|saint)\b", "saint", text)
     key = re.sub(r"[^a-z0-9]", "", text)
     aliases = {
         "uconn": "connecticut", "connecticut": "connecticut",
