@@ -9,6 +9,7 @@ from src.markets import moneyline_ev,implied_probability
 from src.market_backtest import compare_to_closing_market
 from src.torvik import download_torvik_archives, load_torvik_archive, torvik_ratings_as_of, download_current_torvik_ratings, load_current_torvik_ratings
 from src.torvik_backtest import evaluate_torvik_backtest
+from src.torvik_hca import download_game_stats as download_torvik_game_stats, load_game_stats as load_torvik_game_stats, estimate_hca as estimate_torvik_hca
 
 st.set_page_config(page_title="CBB Quant",page_icon="🏀",layout="wide")
 st.title("🏀 CBB Quant")
@@ -39,6 +40,17 @@ with st.sidebar:
                 st.cache_data.clear(); st.rerun()
             except Exception as exc:
                 st.error(f"Current Torvik download failed: {type(exc).__name__}: {exc}")
+    if st.button("Download Torvik game logs for HCA research", use_container_width=True):
+        season_end = int(pd.Timestamp.utcnow().year + (pd.Timestamp.utcnow().month >= 7))
+        with st.spinner("Downloading free Torvik game-level logs for venue analysis..."):
+            try:
+                names, missing_years = download_torvik_game_stats(start_year=start, end_year=season_end)
+                st.success(f"Downloaded {len(names)} Torvik game-log seasons.")
+                if missing_years:
+                    st.warning("Torvik game logs unavailable for seasons: " + ", ".join(map(str, missing_years)))
+                st.cache_data.clear(); st.rerun()
+            except Exception as exc:
+                st.error(f"Torvik game-log download failed: {type(exc).__name__}: {exc}")
     if st.button("Download free Torvik historical ratings", use_container_width=True):
         with st.spinner("Downloading weekly date-stamped T-Rank snapshots (public archive through Apr 2023)..."):
             try:
@@ -96,6 +108,10 @@ def cached_torvik_archive():
 def cached_current_torvik(year):
     return load_current_torvik_ratings(year)
 
+@st.cache_data(show_spinner=False)
+def cached_torvik_game_stats():
+    return load_torvik_game_stats()
+
 initialize_data_if_needed()
 with st.status("Preparing the dashboard...", expanded=True) as startup:
     try:
@@ -109,6 +125,7 @@ with st.status("Preparing the dashboard...", expanded=True) as startup:
         standings, standing_errors = cached_standings()
         future_schedule, future_errors = cached_future_schedule()
         torvik_archive = cached_torvik_archive()
+        torvik_game_stats = cached_torvik_game_stats()
         startup.write("4/4 Preparing model features and validating data...")
         conference_standings = prepare_conference_standings(standings)
         if not conference_standings.empty and "season" in conference_standings:
@@ -149,13 +166,19 @@ with pred_tab:
     neutral=st.checkbox("Neutral-site game",False)
     ratings=ratings_as_of(games,pd.Timestamp(game_date))
     estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date),home_team=home)
+    torvik_hca_estimates = estimate_torvik_hca(torvik_game_stats, pd.Timestamp(game_date), [home]) if not torvik_game_stats.empty else {}
+    torvik_hca = torvik_hca_estimates.get(str(home))
     try:
         f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=estimated_hca)
         a,b,c,d=st.columns(4)
         a.metric(f"{away} projected",f"{f['away_points']:.1f}"); b.metric(f"{home} projected",f"{f['home_points']:.1f}")
         c.metric("Projected total",f"{f['total']:.1f}"); d.metric(f"{home} win probability",f"{f['home_win_prob']:.1%}")
         st.write(f"Projected spread: **{home} {f['home_spread']:+.1f}**")
-        st.caption(f"Projected pace {f['possessions']:.1f} | Estimated home-court value: {estimated_hca:.2f} points | Pregame sample: {f['away_games']} and {f['home_games']} games.")
+        st.caption(f"Projected pace {f['possessions']:.1f} | CBB Quant home-court estimate: {estimated_hca:.2f} points | Pregame sample: {f['away_games']} and {f['home_games']} games.")
+        if torvik_hca is not None:
+            st.info(f"Independent Torvik opponent-adjusted HCA research estimate for {home}: {torvik_hca:.2f} points. Displayed for comparison only; not yet fed into the projection pending backtesting.")
+        else:
+            st.caption("Independent Torvik HCA comparison is not loaded. Download Torvik game logs from the sidebar to enable it.")
         st.warning("Win probabilities are provisional and uncalibrated. Do not treat them as fair prices or betting edges.")
     except Exception as exc: st.error(str(exc))
 with ratings_tab:
@@ -272,6 +295,7 @@ with health_tab:
     st.subheader("Source data diagnostics")
     st.metric("Cached Torvik archive rows", f"{len(torvik_archive):,}")
     st.metric("Current-season Torvik teams cached", f"{len(current_torvik):,}")
+    st.metric("Torvik game-log team rows cached", f"{len(torvik_game_stats):,}")
     if not torvik_archive.empty:
         st.caption(f"Torvik snapshot coverage: {torvik_archive.date.min().date()} through {torvik_archive.date.max().date()} | {torvik_archive.team.nunique()} distinct team labels.")
     st.caption("Venue pairing audit is calculated on demand so it does not delay the Game Predictor during startup.")
@@ -318,7 +342,7 @@ with method_tab:
 - Home-court advantage uses each team's home-versus-away margin split, a 180-day recency half-life, and effective-sample-size shrinkage toward a league estimate and 3-point prior. Only strictly prior non-neutral games are eligible.
 - WAB is a clearly labeled CBB Quant proxy using its 45th-ranked power rating, not official NCAA NET-based WAB.
 - Bart Torvik T-Rank current ratings are available without an API key. Date-stamped archive files are available in the public toRvik-data repository for 2015-2023; the latest archived snapshot strictly before the selected date is displayed separately. Current-season ratings are displayed as a live benchmark only and are never used in historical backtests.
-- Torvik is a free KenPom-style independent rating source, not KenPom data. Its ratings are not yet blended into score projections pending team-name matching and chronological out-of-sample ensemble validation.
+- Torvik is a free KenPom-style independent rating source, not KenPom data. The optional game-log download derives a separate opponent-adjusted home-court estimate from pregame AdjOE/AdjDE and actual game efficiency; it is shown beside the internal estimate for research only and is not blended into predictions until chronological validation is complete. Its ratings are not yet blended into score projections pending team-name matching and chronological out-of-sample ensemble validation.
 - No KenPom ratings are currently ingested. Free public KenPom-labelled datasets located so far are end-of-season snapshots or require a KenPom subscription; they do not provide a verified, authorized daily pregame feed suitable for leak-free game-level backtesting.
 - Conference power ranks aggregate the mean adjusted net rating of teams mapped to each ESPN conference.
 - Schedule files supply neutral-site flags; home-court points are not applied to neutral games.
