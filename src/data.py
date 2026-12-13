@@ -1,5 +1,6 @@
 """Public ESPN/hoopR data ingestion with schema-aware validation."""
 from pathlib import Path
+import io
 import re
 import requests
 import numpy as np
@@ -17,7 +18,7 @@ ALIASES = {
     "team_id": ["team_id", "espn_team_id"], "team": ["team_display_name", "team_name", "team_location", "team", "school"],
     "opponent_id": ["opponent_team_id", "opp_team_id", "opponent_id"],
     "opponent": ["opponent_team_display_name", "opponent_team_name", "opponent_display_name", "opponent_name", "opponent", "opp_team"],
-    "home_away": ["team_home_away", "home_away", "home_away_flag", "location"],
+    "home_away": ["team_home_away", "home_away", "home_away_flag", "location", "home"],
     "points": ["team_score", "pts", "points", "score", "team_points"],
     "opp_points": ["opponent_team_score", "opp_pts", "opponent_score", "opp_score", "opp_points"],
     "fga": ["field_goals_attempted", "fga", "field_goal_attempts"],
@@ -88,6 +89,69 @@ def download_seasons(start_year=2005, end_year=None, data_dir=RAW_DIR):
             downloaded.append(name)
     return downloaded, missing
 
+
+def download_current_espn_season(year, data_dir=RAW_DIR, session=None):
+    """Refresh the live ESPN team boxes and schedule from the public data mirror.
+
+    The mirror's current-season partitions are updated daily. Historical
+    seasons continue to come from the SportsDataverse release files above.
+    """
+    year = int(year)
+    client = session or requests.Session()
+    base = "https://basketball-data.billmill.org/ncaam/espn"
+    dest = Path(data_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+
+    def fetch(dataset):
+        url = f"{base}/{dataset}/season={year}/data.parquet"
+        response = client.get(url, timeout=90)
+        response.raise_for_status()
+        if not response.content:
+            raise ValueError(f"Empty ESPN data response: {dataset} {year}")
+        return pd.read_parquet(io.BytesIO(response.content))
+
+    teams = fetch("team_seasons")
+    required_team_cols = {"team_id", "display_name"}
+    if not required_team_cols.issubset(teams.columns):
+        raise ValueError("Current ESPN team lookup is missing team_id/display_name.")
+    team_lookup = teams[["team_id", "display_name"]].drop_duplicates("team_id").copy()
+
+    boxes = fetch("team_box")
+    required_box_cols = {"game_id", "team_id", "opp_team_id", "game_date", "pts", "opp_pts"}
+    if not required_box_cols.issubset(boxes.columns):
+        raise ValueError("Current ESPN team-box feed is missing required model fields.")
+    boxes = boxes.merge(
+        team_lookup.rename(columns={"team_id": "team_id", "display_name": "team_display_name"}),
+        on="team_id", how="left", validate="many_to_one"
+    )
+    boxes = boxes.merge(
+        team_lookup.rename(columns={"team_id": "opp_team_id", "display_name": "opponent_team_display_name"}),
+        on="opp_team_id", how="left", validate="many_to_one"
+    )
+    if boxes["team_display_name"].isna().any() or boxes["opponent_team_display_name"].isna().any():
+        raise ValueError("Current ESPN team-box feed has unmatched team IDs.")
+    box_path = dest / f"team_box_{year}.parquet"
+    box_temp = box_path.with_suffix(".parquet.tmp")
+    boxes.to_parquet(box_temp, index=False)
+    box_temp.replace(box_path)
+
+    games = fetch("games")
+    required_game_cols = {"game_id", "game_date", "home_team_id", "away_team_id", "neutral_site"}
+    if not required_game_cols.issubset(games.columns):
+        raise ValueError("Current ESPN games feed is missing required schedule fields.")
+    home_lookup = team_lookup.rename(columns={"team_id": "home_team_id", "display_name": "home_display_name"})
+    away_lookup = team_lookup.rename(columns={"team_id": "away_team_id", "display_name": "away_display_name"})
+    schedule = games.merge(home_lookup, on="home_team_id", how="left", validate="many_to_one")
+    schedule = schedule.merge(away_lookup, on="away_team_id", how="left", validate="many_to_one")
+    schedule["date"] = pd.to_datetime(schedule["game_date"], errors="coerce", utc=True).dt.tz_convert(None)
+    schedule["status_type_completed"] = schedule["home_pts"].notna() & schedule["away_pts"].notna()
+    schedule["status_type_state"] = schedule["status_type_completed"].map({True: "post", False: "pre"})
+    schedule = schedule.dropna(subset=["home_display_name", "away_display_name", "date"])
+    schedule_path = dest / f"mbb_schedule_{year}.parquet"
+    schedule_temp = schedule_path.with_suffix(".parquet.tmp")
+    schedule.to_parquet(schedule_temp, index=False)
+    schedule_temp.replace(schedule_path)
+    return [box_path.name, schedule_path.name]
 def _load_parquets(pattern, normalizer=True):
     frames, errors = [], []
     for file in sorted(RAW_DIR.glob(pattern)):
