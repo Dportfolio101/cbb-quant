@@ -2,7 +2,7 @@
 import math
 import numpy as np
 import pandas as pd
-from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_home_court_points_by_team,MARGIN_SD_PROVISIONAL
+from .model import ratings_as_of,predict_matchup,estimate_home_court_points,estimate_home_court_points_by_team,estimate_home_court_from_residuals,MARGIN_SD_PROVISIONAL
 
 def build_game_table(team_games,return_audit=False):
     required={"game_id","date","team","opponent","points","opp_points","poss_est","is_home","is_away"}
@@ -55,6 +55,9 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     if max_games: table=table.tail(int(max_games)).copy()
     forecasts=[]
     past_residuals=[]
+    # Team-level residuals are computed against a neutral-court forecast. Their
+    # home/away difference therefore estimates venue impact after opponent adjustment.
+    past_team_residuals=[]
     date_groups=list(table.groupby("date",sort=True))
     for date_index,(date,slate) in enumerate(date_groups,1):
         if date_index==1 or date_index%10==0 or date_index==len(date_groups):
@@ -78,11 +81,28 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
                 offset=0.0
             calibration_by_site[neutral_flag]=offset
         day_residuals=[]
-        hca_by_team=estimate_home_court_points_by_team(team_games,date,slate.home.astype(str).unique().tolist())
+        day_team_residuals=[]
+        requested_home_teams=slate.home.astype(str).unique().tolist()
+        if len(past_team_residuals) >= 100:
+            residual_frame=pd.DataFrame(past_team_residuals,columns=["date","team","venue","residual"])
+            hca_by_team=estimate_home_court_from_residuals(
+                residual_frame,date,requested_home_teams,prior_points=3.0,
+                prior_games=200,team_prior_games=20,half_life_days=180
+            )
+            hca_method="opponent_adjusted_residuals"
+        else:
+            # Warm-up fallback: retain the historical split estimate until enough
+            # genuinely pregame model residuals have accumulated.
+            hca_by_team=estimate_home_court_points_by_team(
+                team_games,date,requested_home_teams
+            )
+            hca_method="historical_split_warmup"
         for game in slate.itertuples(index=False):
             estimated_hca=hca_by_team.get(str(game.home),3.0)
             if game.home not in eligible or game.away not in eligible: continue
-            try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
+            try:
+                pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
+                neutral_pred=predict_matchup(ratings,game.away,game.home,neutral=True,home_court_points=0.0,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
             margin=game.home_points-game.away_points; total=game.home_points+game.away_points
             baseline_margin=0.0 if game.neutral else estimated_hca
@@ -93,11 +113,19 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
               "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
+              "hca_estimation_method":hca_method,
               "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
-        # Do not let an earlier tip on this calendar date calibrate a later tip on the same date.
+            # Neutral-site games contain no venue signal. For non-neutral games,
+            # compare actual team margins with a strictly pregame neutral forecast.
+            if not game.neutral:
+                neutral_residual=margin-neutral_pred["home_margin"]
+                day_team_residuals.append((date,str(game.home),"home",neutral_residual))
+                day_team_residuals.append((date,str(game.away),"away",-neutral_residual))
+        # Same-day results are only admitted after every game on that date is forecast.
         past_residuals.extend(day_residuals)
+        past_team_residuals.extend(day_team_residuals)
     result=pd.DataFrame(forecasts)
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
     me=result.margin_error.to_numpy(); te=result.total_error.to_numpy()
