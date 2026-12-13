@@ -56,6 +56,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     if max_games: table=table.tail(int(max_games)).copy()
     forecasts=[]
     past_residuals=[]
+    past_total_residuals=[]
     # Team-level residuals are computed against a neutral-court forecast. Their
     # home/away difference therefore estimates venue impact after opponent adjustment.
     past_team_residuals=[]
@@ -84,7 +85,19 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
                 offset=0.0
             calibration_by_site[neutral_flag]=offset
         day_residuals=[]
+        day_total_residuals=[]
         day_team_residuals=[]
+        # Total calibration is estimated only from completed prior dates. Shrink
+        # the recency-weighted offset toward zero to avoid overreacting early.
+        if past_total_residuals:
+            total_residual_frame=pd.DataFrame(past_total_residuals,columns=["date","residual"])
+            total_age=(date-total_residual_frame.date).dt.total_seconds()/86400
+            total_weights=np.power(.5,np.maximum(total_age,0)/45.0)
+            raw_total_offset=float(np.average(total_residual_frame.residual,weights=total_weights))
+            total_effective_n=float(total_weights.sum()**2/(total_weights**2).sum())
+            total_calibration_offset=raw_total_offset*total_effective_n/(total_effective_n+100.0)
+        else:
+            total_calibration_offset=0.0
         requested_home_teams=slate.home.astype(str).unique().tolist()
         raw_hca_by_team=estimate_home_court_points_by_team(
             team_games,date,requested_home_teams
@@ -120,7 +133,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             calibrated_margin=pred["home_margin"]+calibration_offset
             forecasts.append({"game_id":game.game_id,"date":date,"home":game.home,"away":game.away,"neutral":game.neutral,
               "actual_home":game.home_points,"actual_away":game.away_points,"pred_home":pred["home_points"],"pred_away":pred["away_points"],
-              "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"actual_total":total,
+              "pred_margin":pred["home_margin"],"calibration_offset":calibration_offset,"calibrated_margin":calibrated_margin,"actual_margin":margin,"pred_total":pred["total"],"calibrated_total":pred["total"]+total_calibration_offset,"total_calibration_offset":total_calibration_offset,"actual_total":total,
               "baseline_margin":baseline_margin,"baseline_total":baseline_total,"estimated_home_court":estimated_hca,
               "home_win_prob":pred["home_win_prob"],"calibrated_home_win_prob":0.5*(1+math.erf(calibrated_margin/(MARGIN_SD_PROVISIONAL*math.sqrt(2)))),"home_win":int(margin>0),"margin_error":pred["home_margin"]-margin,
               "hca_estimation_method":hca_method,"raw_split_hca":raw_hca,
@@ -130,9 +143,10 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
               "torvik_pred_margin":torvik_pred["home_margin"],"torvik_pred_total":torvik_pred["total"],
               "torvik_margin_error":torvik_pred["home_margin"]-margin,"torvik_total_error":torvik_pred["total"]-total,
               "raw_split_margin_error":(neutral_pred["home_margin"]+(0.0 if game.neutral else raw_hca))-margin,
-              "total_error":pred["total"]-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
+              "total_error":pred["total"]-total,"calibrated_total_error":pred["total"]+total_calibration_offset-total,"calibrated_margin_error":calibrated_margin-margin,"baseline_margin_error":baseline_margin-margin,
               "baseline_total_error":baseline_total-total})
             day_residuals.append((date,margin-pred["home_margin"],bool(game.neutral)))
+            day_total_residuals.append((date,total-pred["total"]))
             # Neutral-site games contain no venue signal. For non-neutral games,
             # compare actual team margins with a strictly pregame neutral forecast.
             if not game.neutral:
@@ -141,6 +155,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
                 day_team_residuals.append((date,str(game.away),"away",-neutral_residual))
         # Same-day results are only admitted after every game on that date is forecast.
         past_residuals.extend(day_residuals)
+        past_total_residuals.extend(day_total_residuals)
         past_team_residuals.extend(day_team_residuals)
     result=pd.DataFrame(forecasts)
     if result.empty: return result,{"error":"No games met the minimum pregame sample requirement."}
@@ -152,7 +167,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
     metrics={"games":int(len(result)),"date_start":str(result.date.min().date()),"date_end":str(result.date.max().date()),
       "spread_mae":spread_mae,"baseline_spread_mae":baseline_spread_mae,
       "spread_mae_improvement_pct":float(100*(baseline_spread_mae-spread_mae)/baseline_spread_mae) if baseline_spread_mae else None,
-      "spread_rmse":float((me**2).mean()**.5),"total_mae":total_mae,"baseline_total_mae":baseline_total_mae,
+      "spread_rmse":float((me**2).mean()**.5),"total_mae":total_mae,"calibrated_total_mae":float(np.abs(result.calibrated_total_error.to_numpy(dtype=float)).mean()),"mean_total_calibration_offset":float(result.total_calibration_offset.mean()),"baseline_total_mae":baseline_total_mae,
       "total_mae_improvement_pct":float(100*(baseline_total_mae-total_mae)/baseline_total_mae) if baseline_total_mae else None,
       "total_rmse":float((te**2).mean()**.5),"home_win_brier":float(((p-y)**2).mean()),
       "calibrated_spread_mae":float(abs(result.calibrated_margin_error).mean()),
