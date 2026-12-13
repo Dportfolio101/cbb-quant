@@ -53,7 +53,7 @@ def main():
 
     away = resolve_team(ratings, AWAY_ALIASES)
     home = resolve_team(ratings, HOME_ALIASES)
-    home_court = estimate_home_court_points(games, AS_OF)
+    home_court = estimate_home_court_points(games, AS_OF, home_team=home)
     forecast = predict_matchup(ratings, away, home, neutral=False, home_court_points=home_court)
 
     last_games = {}
