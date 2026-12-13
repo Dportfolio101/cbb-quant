@@ -173,6 +173,8 @@ with pred_tab:
     away=c1.selectbox("Away team",teams,0); home=c2.selectbox("Home team",teams,min(1,len(teams)-1))
     game_date=c3.date_input("Game date",latest.date()+pd.Timedelta(days=1))
     neutral=st.checkbox("Neutral-site game",False)
+    use_torvik_blend=st.checkbox("Include archived Torvik ratings (experimental, 25%)",False,
+        help="Uses the latest dated Torvik snapshot strictly before the selected game date. Disabled by default until the chronological comparison validates it.")
     ratings=ratings_as_of(games,pd.Timestamp(game_date))
     torvik_prediction_snapshot=torvik_ratings_as_of(torvik_archive,pd.Timestamp(game_date)) if not torvik_archive.empty else pd.DataFrame()
     estimated_hca=estimate_home_court_points(games,pd.Timestamp(game_date),home_team=home)
@@ -191,15 +193,18 @@ with pred_tab:
     else:
         selected_hca = float(estimated_hca)
     try:
-        f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=selected_hca,torvik_ratings=torvik_prediction_snapshot,torvik_weight=0.25)
+        f=predict_matchup(ratings,away,home,neutral=neutral,home_court_points=selected_hca,
+            torvik_ratings=torvik_prediction_snapshot if use_torvik_blend else None,torvik_weight=0.25)
         a,b,c,d=st.columns(4)
         a.metric(f"{away} projected",f"{f['away_points']:.1f}"); b.metric(f"{home} projected",f"{f['home_points']:.1f}")
         c.metric("Projected total",f"{f['total']:.1f}"); d.metric(f"{home} win probability",f"{f['home_win_prob']:.1%}")
         st.write(f"Projected spread: **{home} {f['home_spread']:+.1f}**")
         if f["torvik_model_used"]:
             st.caption(f"Torvik blend active: 25% weight | snapshot {torvik_prediction_snapshot.torvik_snapshot_date.iloc[0].date()} | both teams matched.")
+        elif use_torvik_blend:
+            st.caption("Torvik blend selected, but both teams did not match the dated snapshot; ESPN-only projection shown.")
         else:
-            st.caption("Torvik blend unavailable for this matchup/date; ESPN-only projection shown.")
+            st.caption("ESPN-only projection. Enable the experimental Torvik blend to compare.")
         st.caption(f"Projected pace {f['possessions']:.1f} | Selected HCA: {selected_hca:.2f} points ({hca_method}) | Internal estimate: {estimated_hca:.2f} | Pregame sample: {f['away_games']} and {f['home_games']} games.")
         if torvik_hca is not None:
             st.info(f"Independent Torvik opponent-adjusted HCA research estimate for {home}: {torvik_hca:.2f} points. Available as an experimental projection option; it is not the default pending validation.")
