@@ -20,21 +20,28 @@ jobs:
         run: |
           python - <<'PY'
           import requests, pandas as pd, io
-          urls = [
-            "https://basketball-data.billmill.org/ncaam/torvik/torvik_team_results/season=2027/data.parquet",
-            "https://basketball-data.billmill.org/ncaam/torvik/torvik_four_factors/season=2027/data.parquet",
-            "https://basketball-data.billmill.org/ncaam/torvik/torvik_ratings_daily/season=2027/data.parquet",
-            "https://basketball-data.billmill.org/ncaam/espn/team_box/season=2027/data.parquet",
-            "https://basketball-data.billmill.org/ncaam/espn/games/season=2027/data.parquet",
-          ]
-          for url in urls:
+          for season in range(2023, 2028):
+              urls = [
+                f"https://basketball-data.billmill.org/ncaam/torvik/torvik_ratings_daily/season={season}/data.parquet",
+                f"https://basketball-data.billmill.org/ncaam/torvik/torvik_team_results/season={season}/data.parquet",
+              ]
+              for url in urls:
+                  try:
+                      r=requests.get(url, timeout=60)
+                      print(url, r.status_code, len(r.content), r.headers.get("content-type"))
+                      r.raise_for_status()
+                      df=pd.read_parquet(io.BytesIO(r.content))
+                      print("ROWS",len(df),"COLUMNS",list(df.columns)[:20])
+                  except Exception as e:
+                      print("FAILED",type(e).__name__,str(e))
+          for dataset in ["team_box", "games", "team_seasons"]:
+              url=f"https://basketball-data.billmill.org/ncaam/espn/{dataset}/season=2027/data.parquet"
               try:
                   r=requests.get(url, timeout=60)
                   print(url, r.status_code, len(r.content), r.headers.get("content-type"))
                   r.raise_for_status()
-                  if url.endswith(".parquet"):
-                      df=pd.read_parquet(io.BytesIO(r.content))
-                      print("ROWS",len(df),"COLUMNS",list(df.columns)[:20])
+                  df=pd.read_parquet(io.BytesIO(r.content))
+                  print("ROWS",len(df),"COLUMNS",list(df.columns))
               except Exception as e:
                   print("FAILED",type(e).__name__,str(e))
           PY
