@@ -19,7 +19,11 @@ with st.sidebar:
         with st.spinner("Downloading team box scores and schedules..."):
             try:
                 downloaded,missing=download_seasons(start_year=start)
-                st.success(f"Downloaded {len(downloaded)} files.")
+                available = len(list(RAW_DIR.glob("*.parquet")))
+                if downloaded:
+                    st.success(f"Downloaded {len(downloaded)} new files. {available} data files are now available locally.")
+                else:
+                    st.success(f"No new files needed. {available} existing data files are already available locally.")
                 if missing: st.warning("Unavailable assets: "+", ".join(map(str,missing)))
                 st.cache_data.clear(); st.rerun()
             except Exception as exc: st.error(f"Download failed: {exc}")
