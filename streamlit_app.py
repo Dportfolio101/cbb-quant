@@ -36,8 +36,9 @@ with st.sidebar:
     uploaded_torvik = st.file_uploader(
         "Upload current Torvik team-results CSV",
         type=["csv"],
-        help="Upload the full current-season team-results CSV (for example, 2027_team_results.csv). This replaces the blocked automated download."
+        help="Upload the full current-season team-results CSV or the full Jsonify export. The 50-row sample is not sufficient."
     )
+    st.caption("If the Bart Torvik CSV is blocked in your browser, use the [full free Jsonify export](https://www.jsonify.com/datasets/ncaa-division-i-men-s-basketball-advanced-stats-2026-27-5a06355b5589). Email signup is required; upload the full export, not the 50-row sample.")
     if uploaded_torvik is not None:
         try:
             payload = uploaded_torvik.getvalue()
