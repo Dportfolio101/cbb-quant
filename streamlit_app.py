@@ -18,7 +18,7 @@ with st.sidebar:
     st.header("Model settings")
     st.caption("Torvik ratings and game-history data sync automatically. No manual Torvik CSV or season download is required.")
     st.caption(f"Cached data files: {len(list(RAW_DIR.glob('*.parquet')))}")
-    st.caption("Historical ESPN and Torvik data: 2015 onward. Current-season data refreshes daily.")
+    st.caption("Cloud startup uses a smaller 2022-onward history to reduce cold-start time and memory. Current-season data refreshes daily.")
 def auto_sync_data():
     """Automatically refresh all model inputs once per day, without user actions."""
     now = pd.Timestamp.now(tz="UTC")
@@ -37,9 +37,9 @@ def auto_sync_data():
 
     errors = []
     with st.status("Automatically syncing CBB data sources...", expanded=False) as sync:
-        sync.write("Updating historical ESPN team boxes and schedules (2015 onward)...")
+        sync.write("Updating ESPN team boxes and schedules (2022 onward)...")
         try:
-            downloaded, missing = download_seasons(start_year=2015, end_year=current_year)
+            downloaded, missing = download_seasons(start_year=2022, end_year=current_year)
             sync.write(f"Historical ESPN sync complete: {len(downloaded)} new files.")
             if missing:
                 sync.write(f"Some older release assets are unavailable: {len(missing)}.")
@@ -56,7 +56,7 @@ def auto_sync_data():
         sync.write("Refreshing Torvik daily ratings and historical snapshots...")
         try:
             torvik_files, torvik_missing = download_torvik_archives(
-                start_year=2015, end_year=current_year
+                start_year=2022, end_year=current_year
             )
             sync.write(f"Torvik daily archive refreshed: {len(torvik_files)} files.")
             if torvik_missing:
