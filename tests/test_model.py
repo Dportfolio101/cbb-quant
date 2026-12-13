@@ -287,3 +287,31 @@ def test_venue_neutral_rating_experiment_leaves_neutral_games_unchanged():
     adjusted = _apply_venue_adjustment(games, 3.0)
     pd.testing.assert_series_equal(games["points"], adjusted["points"], check_dtype=False)
     pd.testing.assert_series_equal(games["opp_points"], adjusted["opp_points"], check_dtype=False)
+
+
+def test_team_specific_home_court_is_shrunk_toward_league_estimate():
+    from src.model import estimate_home_court_points
+    rows = []
+    def add_game(gid, date, home, away, home_points, away_points):
+        rows.extend([
+            {"game_id":gid,"date":pd.Timestamp(date),"team":home,"opponent":away,
+             "points":home_points,"opp_points":away_points,"is_home":True,"is_away":False,
+             "neutral_site":False},
+            {"game_id":gid,"date":pd.Timestamp(date),"team":away,"opponent":home,
+             "points":away_points,"opp_points":home_points,"is_home":False,"is_away":True,
+             "neutral_site":False},
+        ])
+    # Alpha's venue split differs from the league-wide mix.
+    add_game("a1","2025-11-01","Alpha","B",80,70)
+    add_game("a2","2025-11-03","Alpha","C",78,70)
+    add_game("a3","2025-11-05","D","Alpha",75,70)
+    add_game("a4","2025-11-07","E","Alpha",75,70)
+    for i in range(12):
+        add_game(f"x{i}",f"2025-11-{10+i:02d}",f"X{i}",f"Y{i}",70,75)
+    games = pd.DataFrame(rows)
+    league = estimate_home_court_points(games, "2025-12-01", prior_games=0)
+    team = estimate_home_court_points(games, "2025-12-01", home_team="Alpha",
+                                      prior_games=0, team_prior_games=0)
+    assert team == pytest.approx(3.0)
+    assert team != pytest.approx(league)
+
