@@ -3,9 +3,7 @@ from pathlib import Path
 import json
 import numpy as np
 import pandas as pd
-import requests
 
-URL = "https://barttorvik.com/getgamestats.php"
 COLUMNS = [
     "date","type","team","conf","opp","venue","result","adj_oe","adj_de","oe",
     "off_efg","off_to","off_or","off_ftr","de","def_efg","def_to","def_or",
@@ -37,33 +35,17 @@ def parse_game_stats(payload):
 
 def download_game_stats(start_year=2015, end_year=None, data_dir="data/raw",
                         session=None, timeout=60):
-    """Download/cache per-team game logs. Years use Torvik's season-ending convention."""
-    end_year = int(end_year or (pd.Timestamp.utcnow().year + 1))
-    start_year = int(start_year)
-    if start_year < 2008 or end_year < start_year or end_year > pd.Timestamp.utcnow().year + 1:
-        raise ValueError("Invalid Torvik season range.")
-    dest = Path(data_dir)
-    dest.mkdir(parents=True, exist_ok=True)
-    client = session or requests.Session()
-    downloaded, missing = [], []
-    for year in range(start_year, end_year + 1):
-        path = dest / f"torvik_game_stats_{year}.json"
-        if path.exists() and path.stat().st_size:
-            continue
-        response = client.get(URL, params={"year": year, "json": 1},
-                              headers={"User-Agent":"Mozilla/5.0 (compatible; CBBQuant/1.0)"},
-                              timeout=timeout)
-        if response.status_code == 404:
-            missing.append(year)
-            continue
-        response.raise_for_status()
-        frame = parse_game_stats(response.text)
-        if frame.empty:
-            missing.append(year)
-            continue
-        path.write_text(response.text, encoding="utf-8")
-        downloaded.append(path.name)
-    return downloaded, missing
+    """Fail fast: the upstream game-log endpoint is browser-challenge protected.
+
+    The dashboard intentionally does not retry this endpoint. Use the existing
+    ESPN game-history feed for HCA research; previously cached Torvik logs can
+    still be loaded for reproducibility.
+    """
+    raise RuntimeError(
+        "Torvik's raw game-log endpoint is currently protected by a JavaScript "
+        "browser challenge and returns HTTP 403 to hosted requests. No request "
+        "was sent. The dashboard uses ESPN historical games for HCA research."
+    )
 
 
 def load_game_stats(data_dir="data/raw"):
