@@ -61,7 +61,6 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             print(f"Backtest progress: {date_index}/{len(date_groups)} dates; {len(forecasts)} forecasts",flush=True)
         ratings=ratings_as_of(team_games,date,venue_adjustment_points=venue_adjustment_points)
         if ratings.empty: continue
-        estimated_hca=estimate_home_court_points(team_games,date)
         eligible=set(ratings.loc[ratings.games>=min_team_games,"team"])
         history=team_games.loc[team_games.date<date]
         baseline_total=float(2*history.points.mean()) if not history.empty else np.nan
@@ -80,6 +79,7 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
             calibration_by_site[neutral_flag]=offset
         day_residuals=[]
         for game in slate.itertuples(index=False):
+            estimated_hca=estimate_home_court_points(team_games,date,home_team=game.home)
             if game.home not in eligible or game.away not in eligible: continue
             try: pred=predict_matchup(ratings,game.away,game.home,neutral=game.neutral,home_court_points=estimated_hca,use_four_factors=use_four_factors)
             except (ValueError,KeyError): continue
