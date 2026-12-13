@@ -57,6 +57,24 @@ jobs:
           print(f"Historical snapshots downloaded: {len(downloaded)}; missing seasons={missing}")
           print(f"Archive rows={len(archive)}; dates={archive.date.min()} through {archive.date.max()}")
           PY
+      - name: Sync CBBData historical Torvik archive
+        env:
+          CBD_API_KEY: ${{ secrets.CBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          from src.torvik import download_cbbdata_torvik_archive, load_torvik_archive
+          key = os.environ.get("CBD_API_KEY", "")
+          if not key:
+              print("CBD_API_KEY secret is not configured; CBBData sync skipped.")
+          else:
+              frame, message = download_cbbdata_torvik_archive(api_key=key)
+              if frame is None or frame.empty:
+                  raise SystemExit("CBBData returned no historical Torvik data.")
+              archive = load_torvik_archive()
+              print(message)
+              print(f"Combined dated archive rows={len(archive):,}; teams={archive.team.nunique():,}")
+          PY
       - name: Download real ESPN team-box and schedule data
         env:
           START_YEAR: ${{ github.event.inputs.start_year || '2015' }}
@@ -75,6 +93,8 @@ jobs:
               if not existing:
                   raise SystemExit("No team box score files were downloaded.")
           PY
+      - name: Run unit tests
+        run: python -m pytest -q
       - name: Generate Tennessee at Purdue pregame forecast
         run: python scripts/predict_tennessee_purdue.py
       - name: Run chronological backtest
