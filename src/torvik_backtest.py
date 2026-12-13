@@ -30,8 +30,19 @@ def evaluate_torvik_backtest(team_games, archive, max_games=1500):
     table, audit = build_game_table(team_games, return_audit=True)
     if table.empty:
         return pd.DataFrame(), {"error": "No valid paired games available.", "game_audit": audit}
+    archive_dates = pd.to_datetime(archive.date).dt.normalize()
+    first_snapshot, last_snapshot = archive_dates.min(), archive_dates.max()
+    # Do not extrapolate a stale April 2023 snapshot into later seasons.
+    table = table[(table.date > first_snapshot) & (table.date <= last_snapshot)].copy()
     if max_games:
         table = table.tail(int(max_games)).copy()
+    if table.empty:
+        return pd.DataFrame(), {
+            "error": "No games fall inside the dated Torvik archive coverage window.",
+            "archive_start": str(first_snapshot.date()),
+            "archive_end": str(last_snapshot.date()),
+            "game_pair_audit": audit,
+        }
     snapshots = {}
     for snapshot_date, frame in archive.groupby("date"):
         temp = frame.copy()
@@ -74,7 +85,9 @@ def evaluate_torvik_backtest(team_games, archive, max_games=1500):
     forecasts = pd.DataFrame(rows)
     metrics = {
         "games_evaluated": int(len(forecasts)),
-        "candidate_games": int(len(table)),
+        "candidate_games_in_archive_window": int(len(table)),
+        "archive_start": str(first_snapshot.date()),
+        "archive_end": str(last_snapshot.date()),
         "coverage_pct": float(100 * len(forecasts) / len(table)) if len(table) else 0.0,
         "games_without_prior_snapshot": int(no_snapshot),
         "games_with_unmatched_team_names": int(missing_team_rows),
