@@ -141,3 +141,58 @@ def estimate_hca(frame, as_of, teams=None, prior_points=3.0,
         if team in result:
             result[team] = float(np.clip((n*effect+team_prior_games*league)/(n+team_prior_games),-2,8))
     return result
+
+
+
+def compare_hca_backtest(team_games, torvik_games, max_games=1500, min_team_games=3):
+    """Paired chronological test: same neutral model, different HCA estimates."""
+    from .backtest import build_game_table
+    from .model import ratings_as_of, predict_matchup, estimate_home_court_points_by_team
+
+    table, audit = build_game_table(team_games, return_audit=True)
+    if table.empty or torvik_games is None or torvik_games.empty:
+        return pd.DataFrame(), {"error": "Paired ESPN games and Torvik game logs are required."}
+    if max_games:
+        table = table.tail(int(max_games)).copy()
+    rows = []
+    for date, slate in table.groupby("date", sort=True):
+        ratings = ratings_as_of(team_games, date)
+        if ratings.empty:
+            continue
+        eligible = set(ratings.loc[ratings.games >= min_team_games, "team"].astype(str))
+        homes = slate.home.astype(str).unique().tolist()
+        internal = estimate_home_court_points_by_team(team_games, date, homes)
+        external = estimate_hca(torvik_games, date, homes)
+        for game in slate.itertuples(index=False):
+            if str(game.home) not in eligible or str(game.away) not in eligible:
+                continue
+            try:
+                neutral_pred = predict_matchup(ratings, str(game.away), str(game.home), neutral=True)
+            except (ValueError, KeyError):
+                continue
+            base_margin = float(neutral_pred["home_margin"])
+            actual = float(game.home_points - game.away_points)
+            for method, estimates in (("internal_split", internal), ("torvik_adjusted_residual", external)):
+                hca = 0.0 if game.neutral else float(estimates.get(str(game.home), 3.0))
+                predicted = base_margin + hca
+                rows.append({
+                    "game_id": game.game_id, "date": date, "home": game.home,
+                    "away": game.away, "method": method, "neutral": bool(game.neutral),
+                    "neutral_base_margin": base_margin, "estimated_hca": hca,
+                    "predicted_margin": predicted, "actual_margin": actual,
+                    "margin_error": predicted - actual,
+                })
+    forecasts = pd.DataFrame(rows)
+    if forecasts.empty:
+        return forecasts, {"error": "No eligible paired forecasts were generated.", "game_pair_audit": audit}
+    metrics = {"games": int(forecasts.game_id.nunique()), "game_pair_audit": audit,
+               "methods": {}, "note": "Paired chronological comparison; Torvik HCA is never estimated from same-day or future games."}
+    for method, frame in forecasts.groupby("method"):
+        metrics["methods"][method] = {
+            "forecasts": int(len(frame)),
+            "spread_mae": float(frame.margin_error.abs().mean()),
+            "spread_rmse": float(np.sqrt(np.mean(np.square(frame.margin_error)))),
+            "bias_predicted_minus_actual": float(frame.margin_error.mean()),
+            "mean_hca_non_neutral": float(frame.loc[~frame.neutral, "estimated_hca"].mean()) if (~frame.neutral).any() else None,
+        }
+    return forecasts, metrics
