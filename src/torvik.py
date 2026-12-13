@@ -8,6 +8,7 @@ import io
 import re
 import pandas as pd
 import requests
+import os
 
 RAW_DIR = Path("data/raw")
 BASE_URL = "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_year/full_{year}.csv"
@@ -16,6 +17,42 @@ ARCHIVE_RAW_BASE = "https://raw.githubusercontent.com/andreweatherman/toRvik-dat
 USER_AGENT = "Mozilla/5.0 (compatible; CBBQuant/1.0)"
 PUBLIC_MIRROR = "https://basketball-data.billmill.org/ncaam"
 FIRST_DAILY_SEASON = 2010
+CBBDATA_ARCHIVE_URL = "https://www.cbbdata.com/api/torvik/ratings/archive"
+
+
+def download_cbbdata_torvik_archive(api_key=None, data_dir=RAW_DIR, session=None):
+    """Download the authenticated CBBData daily T-Rank archive as parquet."""
+    key = api_key or os.environ.get("CBD_API_KEY") or os.environ.get("CBDATA_API_KEY")
+    if not key:
+        return None, "CBBData skipped: set CBD_API_KEY in server secrets."
+    client = session or requests.Session()
+    response = client.get(
+        CBBDATA_ARCHIVE_URL,
+        params={"return_all": "true", "key": key},
+        headers={"User-Agent": USER_AGENT},
+        timeout=180,
+    )
+    response.raise_for_status()
+    if not response.content:
+        raise ValueError("CBBData returned an empty Torvik archive.")
+    frame = pd.read_parquet(io.BytesIO(response.content))
+    normalized = _normalize_archive(frame)
+    if normalized.empty:
+        raise ValueError("CBBData Torvik archive contained no valid dated ratings.")
+    latest = normalized.loc[normalized.date == normalized.date.max()]
+    if latest.team.nunique() < 300:
+        raise ValueError(
+            f"CBBData latest snapshot has only {latest.team.nunique()} teams; refusing to replace cache."
+        )
+    dest = Path(data_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    path = dest / "cbbdata_torvik_archive.parquet"
+    temp_path = path.with_suffix(".parquet.tmp")
+    normalized.to_parquet(temp_path, index=False)
+    temp_path.replace(path)
+    return normalized, f"CBBData archive refreshed: {len(normalized):,} rows, {normalized.date.min():%Y-%m-%d} to {normalized.date.max():%Y-%m-%d}."
+
+
 
 
 def _mirror_parquet(dataset, season, session):
@@ -89,7 +126,7 @@ def _normalize_archive(frame, snapshot_date=None):
         "adj_o": ("adj_o", "adjo", "adj_oe"),
         "adj_d": ("adj_d", "adjd", "adj_de"),
         "tempo": ("adj_tempo", "adj_t", "adjt", "tempo", "adjusted_tempo"),
-        "rank": ("rank", "rk", "barthag_rk"),
+        "rank": ("rank", "rk", "barthag_rk", "t_rank"),
         "wab": ("wab",),
     }
     rename = {}
@@ -125,6 +162,12 @@ def load_torvik_archive(data_dir=RAW_DIR):
             frames.append(_normalize_archive(pd.read_parquet(path)))
         except Exception as exc:
             raise ValueError(f"Could not read {path.name}: {exc}") from exc
+    cbbdata_path = Path(data_dir) / "cbbdata_torvik_archive.parquet"
+    if cbbdata_path.exists() and cbbdata_path.stat().st_size > 0:
+        try:
+            frames.append(_normalize_archive(pd.read_parquet(cbbdata_path)))
+        except Exception as exc:
+            raise ValueError(f"Could not read {cbbdata_path.name}: {exc}") from exc
     for path in sorted(Path(data_dir).glob("torvik_archive_*.csv")):
         match = re.fullmatch(r"torvik_archive_(\d{8})", path.stem)
         if not match:
