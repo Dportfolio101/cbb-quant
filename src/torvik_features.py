@@ -32,15 +32,18 @@ def merge_torvik_features(ratings, torvik, blend=0.25):
     # Reject ambiguous keys on either side rather than silently joining the wrong school.
     base_counts = base._team_key.value_counts()
     ext_counts = external._team_key.value_counts()
-    base = base[base._team_key.map(base_counts).eq(1)]
-    external = external[external._team_key.map(ext_counts).eq(1)]
+    ambiguous_base_keys = set(base_counts[base_counts > 1].index)
+    external = external[
+        external._team_key.map(ext_counts).eq(1)
+        & ~external._team_key.isin(ambiguous_base_keys)
+    ]
     columns = ["_team_key", "torvik_adj_o", "torvik_adj_d"]
     if "torvik_tempo" in external:
         columns.append("torvik_tempo")
     if "torvik_snapshot_date" in external:
         columns.append("torvik_snapshot_date")
     external = external[columns]
-    merged = base.merge(external, on="_team_key", how="left", validate="one_to_one")
+    merged = base.merge(external, on="_team_key", how="left", validate="many_to_one")
     merged["torvik_matched"] = merged.torvik_adj_o.notna() & merged.torvik_adj_d.notna()
     merged["torvik_blend_weight"] = float(blend)
     merged["off_adj_model"] = merged.off_adj
