@@ -79,6 +79,7 @@ def run():
     output_dir.mkdir(parents=True, exist_ok=True)
     if not predictions.empty:
         predictions.to_csv(output_dir / "walk_forward_predictions.csv", index=False)
+        predictions.to_csv(output_dir / "walk_forward_predictions_conditional_venue_experiment.csv", index=False)
     if not factor_predictions.empty:
         factor_predictions.to_csv(output_dir / "walk_forward_predictions_four_factor_experiment.csv", index=False)
     if not venue_adjusted_predictions.empty:
