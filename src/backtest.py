@@ -309,5 +309,13 @@ def walk_forward_backtest(team_games,min_team_games=3,max_games=1500,use_four_fa
         return summaries
 
     metrics["diagnostics"]["by_season"] = grouped_diagnostics("season")
+    for bucket in ("away_8_plus","away_3_to_8","near_pickem","home_3_to_8","home_8_plus"):
+        frame=result[(~result.neutral.astype(bool)) & (result.neutral_margin_bucket==bucket)]
+        metrics["conditional_venue_calibration"]["bucket_summary"][bucket]={
+            "games":int(len(frame)),
+            "bias_actual_minus_predicted":float((frame.actual_margin-frame.conditional_venue_margin).mean()) if len(frame) else None,
+            "spread_mae":float(frame.conditional_venue_margin_error.abs().mean()) if len(frame) else None,
+            "mean_offset":float(frame.conditional_venue_offset.mean()) if len(frame) else None,
+        }
     metrics["diagnostics"]["by_calendar_month"] = grouped_diagnostics("calendar_month")
     return result,metrics
