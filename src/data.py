@@ -15,9 +15,9 @@ RELEASES = {
 ALIASES = {
     "game_id": ["game_id", "event_id", "id"], "season": ["season", "season_year"],
     "date": ["game_date", "date", "event_date", "start_date"],
-    "team_id": ["team_id", "espn_team_id"], "team": ["team_location", "team_display_name", "team_name", "team", "school"],
+    "team_id": ["team_id", "espn_team_id"], "team": ["team_location", "team_short_display_name", "team_display_name", "team_name", "team", "school"],
     "opponent_id": ["opponent_team_id", "opp_team_id", "opponent_id"],
-    "opponent": ["opponent_team_location", "opponent_team_display_name", "opponent_team_name", "opponent_display_name", "opponent_name", "opponent", "opp_team"],
+    "opponent": ["opponent_team_location", "opponent_team_short_display_name", "opponent_team_display_name", "opponent_team_name", "opponent_display_name", "opponent_name", "opponent", "opp_team"],
     "home_away": ["team_home_away", "home_away", "home_away_flag", "location", "home"],
     "points": ["team_score", "pts", "points", "score", "team_points"],
     "opp_points": ["opponent_team_score", "opp_pts", "opponent_score", "opp_score", "opp_points"],
@@ -114,7 +114,19 @@ def download_current_espn_season(year, data_dir=RAW_DIR, session=None):
     required_team_cols = {"team_id", "display_name"}
     if not required_team_cols.issubset(teams.columns):
         raise ValueError("Current ESPN team lookup is missing team_id/display_name.")
-    team_lookup = teams[["team_id", "display_name"]].drop_duplicates("team_id").copy()
+    # ESPN display_name often includes the mascot (e.g. "Kentucky Wildcats").
+    # Prefer short_display_name so every source uses the school name consistently.
+    canonical_col = (
+        "short_display_name"
+        if "short_display_name" in teams.columns
+        else "display_name"
+    )
+    team_lookup = teams[["team_id", canonical_col]].rename(
+        columns={canonical_col: "display_name"}
+    ).drop_duplicates("team_id").copy()
+    team_lookup["display_name"] = team_lookup["display_name"].fillna(
+        teams.set_index("team_id")["display_name"]
+    ).astype("string").str.strip()
     if team_lookup["team_id"].nunique() < 300:
         raise ValueError("Current ESPN team lookup contains fewer than 300 teams.")
 
