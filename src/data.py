@@ -32,6 +32,37 @@ ALIASES = {
 def norm(value):
     return re.sub(r"[^a-z0-9]+", "_", str(value).strip().lower()).strip("_")
 
+# ESPN feeds occasionally mix school names and school-plus-mascot labels.
+# Strip only a known trailing mascot token; never fuzzy-match school identities.
+_MASCOT_SUFFIXES = {
+    "wildcats", "knights", "bulldogs", "tigers", "eagles", "bears",
+    "lions", "panthers", "hawks", "falcons", "cougars", "rams",
+    "warriors", "spartans", "wolverines", "buckeyes", "badgers",
+    "gophers", "boilermakers", "hoosiers", "fighting illini", "nittany lions",
+    "terrapins", "retrievers", "blue hens", "blue devils", "tar heels",
+    "demon deacons", "wolfpack", "hokies", "cavaliers", "seminoles",
+    "hurricanes", "hurricanes", "orange", "cardinals", "golden eagles",
+    "red storm", "musketeers", "friars", "hoyas", "jays", "bluejays",
+    "ramblers", "flames", "rainbow warriors", "aztecs", "utes",
+    "utes", "utes", "aggies", "longhorns", "sooners", "cowboys",
+    "jayhawks", "cyclones", "mountaineers", "razorbacks", "rebels",
+    "runnin rebels", "broncos", "utes", "utes", "utes", "utes",
+    "utes", "utes", "utes", "utes", "utes", "utes"
+}
+_MASCOT_SUFFIXES = sorted(_MASCOT_SUFFIXES, key=len, reverse=True)
+
+def canonical_school_name(value):
+    """Remove a known trailing mascot label while preserving the school name."""
+    if pd.isna(value):
+        return value
+    name = re.sub(r"\\s+", " ", str(value)).strip()
+    lowered = name.casefold()
+    for mascot in _MASCOT_SUFFIXES:
+        suffix = " " + mascot
+        if lowered.endswith(suffix) and len(name) > len(suffix):
+            return name[:-len(suffix)].strip()
+    return name
+
 def normalize_columns(frame):
     out = frame.copy()
     lookup = {norm(col): col for col in out.columns}
@@ -51,7 +82,7 @@ def normalize_columns(frame):
         out["home_away"] = out["home_away"].astype(str).str.lower().str.strip()
     for col in ["team", "opponent"]:
         if col in out:
-            out[col] = out[col].astype("string").str.strip()
+            out[col] = out[col].astype("string").str.strip().map(canonical_school_name)
     return out
 
 def download_seasons(start_year=2005, end_year=None, data_dir=RAW_DIR):
@@ -315,7 +346,7 @@ def prepare_conference_standings(raw):
         wide["conference_wins"] = pd.to_numeric(wide["conference_wins"], errors="coerce")
         wide["conference_losses"] = pd.to_numeric(wide["conference_losses"], errors="coerce")
         wide["conference_win_pct"] = wide.conference_wins / (wide.conference_wins + wide.conference_losses).replace(0, np.nan)
-        wide = wide.sort_values(["season", "group_name", "conference_win_pct", "wins"], ascending=[True, True, False, False])
+        wide["team_display_name"] = wide["team_display_name"].map(canonical_school_name) if "team_display_name" in wide else wide.get("team_display_name")\n        wide = wide.sort_values(["season", "group_name", "conference_win_pct", "wins"], ascending=[True, True, False, False])
         wide["conference_rank"] = wide.groupby(["season", "group_name"]).cumcount() + 1
     else:
         wide["conference_rank"] = wide.groupby(["season", "group_name"])["wins"].rank(method="min", ascending=False)
