@@ -121,12 +121,13 @@ def download_current_espn_season(year, data_dir=RAW_DIR, session=None):
         if "short_display_name" in teams.columns
         else "display_name"
     )
-    team_lookup = teams[["team_id", canonical_col]].rename(
-        columns={canonical_col: "display_name"}
-    ).drop_duplicates("team_id").copy()
-    team_lookup["display_name"] = team_lookup["display_name"].fillna(
-        teams.set_index("team_id")["display_name"]
-    ).astype("string").str.strip()
+    team_lookup = teams[["team_id", "display_name"]].copy()
+    if canonical_col != "display_name":
+        team_lookup["display_name"] = teams[canonical_col].combine_first(
+            team_lookup["display_name"]
+        )
+    team_lookup["display_name"] = team_lookup["display_name"].astype("string").str.strip()
+    team_lookup = team_lookup.drop_duplicates("team_id")
     if team_lookup["team_id"].nunique() < 300:
         raise ValueError("Current ESPN team lookup contains fewer than 300 teams.")
 
