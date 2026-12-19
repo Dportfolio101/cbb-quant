@@ -67,7 +67,7 @@ def canonical_school_name(value):
     """Remove a known trailing mascot label while preserving the school name."""
     if pd.isna(value):
         return value
-    name = re.sub(r"\\s+", " ", str(value)).strip()
+    name = re.sub(r"\s+", " ", str(value)).strip()
     lowered = name.casefold()
     for mascot in _MASCOT_SUFFIXES:
         suffix = " " + mascot
