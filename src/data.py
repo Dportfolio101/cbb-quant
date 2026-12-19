@@ -35,19 +35,31 @@ def norm(value):
 # ESPN feeds occasionally mix school names and school-plus-mascot labels.
 # Strip only a known trailing mascot token; never fuzzy-match school identities.
 _MASCOT_SUFFIXES = {
-    "wildcats", "knights", "bulldogs", "tigers", "eagles", "bears",
-    "lions", "panthers", "hawks", "falcons", "cougars", "rams",
-    "warriors", "spartans", "wolverines", "buckeyes", "badgers",
-    "gophers", "boilermakers", "hoosiers", "fighting illini", "nittany lions",
-    "terrapins", "retrievers", "blue hens", "blue devils", "tar heels",
-    "demon deacons", "wolfpack", "hokies", "cavaliers", "seminoles",
-    "hurricanes", "hurricanes", "orange", "cardinals", "golden eagles",
+    "wildcats", "wildcat", "knights", "knight", "bulldogs", "bulldog",
+    "tigers", "eagles", "bears", "lions", "panthers", "hawks", "falcons",
+    "cougars", "rams", "warriors", "spartans", "wolverines", "buckeyes",
+    "badgers", "gophers", "boilermakers", "hoosiers", "fighting illini",
+    "nittany lions", "terrapins", "retrievers", "blue hens", "blue devils",
+    "tar heels", "demon deacons", "wolfpack", "hokies", "cavaliers",
+    "seminoles", "hurricanes", "orange", "cardinals", "golden eagles",
     "red storm", "musketeers", "friars", "hoyas", "jays", "bluejays",
-    "ramblers", "flames", "rainbow warriors", "aztecs", "utes",
-    "utes", "utes", "aggies", "longhorns", "sooners", "cowboys",
-    "jayhawks", "cyclones", "mountaineers", "razorbacks", "rebels",
-    "runnin rebels", "broncos", "utes", "utes", "utes", "utes",
-    "utes", "utes", "utes", "utes", "utes", "utes"
+    "ramblers", "flames", "rainbow warriors", "aztecs", "utes", "aggies",
+    "longhorns", "sooners", "cowboys", "jayhawks", "cyclones",
+    "mountaineers", "razorbacks", "rebels", "runnin rebels", "broncos",
+    "pirates", "miners", "mustangs", "comets", "roadrunners", "gauchos",
+    "matadors", "titans", "bison", "jaguars", "billikens", "billikens",
+    "explorers", "colonials", "patriots", "phoenix", "penguins",
+    "redhawks", "seawolves", "bearcats", "bobcats", "thunderbirds",
+    "lumberjacks", "skyhawks", "trailblazers", "toppers", "racers",
+    "governors", "blue raiders", "golden flashes", "zips", "falcons",
+    "fighting hawks", "fighting camels", "chanticleers", "dolphins",
+    "shockers", "salukis", "sycamores", "purple aces", "flames",
+    "fighting irish", "scarlet knights", "red raiders", "redbirds",
+    "black bears", "great danes", "retrievers", "terriers", "jaspers",
+    "peacocks", "stags", "seahawks", "phoenix", "battling bishops",
+    "mavericks", "lopes", "antelope", "pilots", "toreros", "gaels",
+    "dons", "broncs", "matadors", "rattlers", "hornets", "thundering herd",
+    "hilltoppers", "salukis", "mean green", "owls", "pirates", "bucs"
 }
 _MASCOT_SUFFIXES = sorted(_MASCOT_SUFFIXES, key=len, reverse=True)
 
