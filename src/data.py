@@ -237,6 +237,12 @@ def load_team_games(data_dir=RAW_DIR):
     if not frames:
         return pd.DataFrame(), errors
     data = pd.concat(frames, ignore_index=True, sort=False)
+    # Re-apply canonicalization after concatenating all seasons. Different ESPN
+    # partitions can expose different name fields, so normalizing each file
+    # alone is not sufficient to guarantee one label per school in the app.
+    for col in ["team", "opponent"]:
+        if col in data.columns:
+            data[col] = data[col].astype("string").str.strip().map(canonical_school_name)
     keys = [key for key in ["game_id", "team_id"] if key in data.columns]
     if len(keys) == 2:
         data = data.drop_duplicates(keys, keep="last")
