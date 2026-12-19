@@ -147,7 +147,7 @@ def _normalize_archive(frame, snapshot_date=None):
     missing = required - set(data.columns)
     if missing:
         raise ValueError("Torvik archive missing required columns: " + ", ".join(sorted(missing)))
-    data["team"] = data["team"].astype("string").str.strip().map(canonical_school_name)
+    data["team"] = data["team"].astype("string").str.strip().map(canonical_school_name).map(canonical_school_name)
     data["date"] = pd.to_datetime(data["date"], errors="coerce", utc=True).dt.tz_convert(None)
     for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
         if col in data:
@@ -232,7 +232,7 @@ def normalize_current_torvik_frame(frame):
     data = data.rename(columns=rename)
     if not {"team", "adj_o", "adj_d"}.issubset(data.columns):
         raise ValueError("Torvik CSV must include team, adjusted offense (adjoe), and adjusted defense (adjde).")
-    data["team"] = data["team"].astype("string").str.strip()
+    data["team"] = data["team"].astype("string").str.strip().map(canonical_school_name)
     capture_col = "captured_at" if "captured_at" in data.columns else (
         "capture_date" if "capture_date" in data.columns else None
     )
