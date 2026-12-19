@@ -386,6 +386,9 @@ def load_schedule_games(data_dir=RAW_DIR):
                 errors.append(f"{file.name}: missing future-schedule fields")
                 continue
             part = raw[available].copy()
+            for col in ["home_display_name", "away_display_name"]:
+                if col in part.columns:
+                    part[col] = part[col].astype("string").str.strip().map(canonical_school_name)
             part["date"] = pd.to_datetime(part["date"], errors="coerce", utc=True).dt.tz_convert(None)
             part["source_file"] = file.name
             frames.append(part)
