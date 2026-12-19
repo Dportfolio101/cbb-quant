@@ -9,6 +9,7 @@ import re
 import pandas as pd
 import requests
 import os
+from src.data import canonical_school_name
 
 RAW_DIR = Path("data/raw")
 BASE_URL = "https://raw.githubusercontent.com/andreweatherman/toRvik-data/main/ratings/archive/by_year/full_{year}.csv"
@@ -146,7 +147,7 @@ def _normalize_archive(frame, snapshot_date=None):
     missing = required - set(data.columns)
     if missing:
         raise ValueError("Torvik archive missing required columns: " + ", ".join(sorted(missing)))
-    data["team"] = data["team"].astype("string").str.strip()
+    data["team"] = data["team"].astype("string").str.strip().map(canonical_school_name)
     data["date"] = pd.to_datetime(data["date"], errors="coerce", utc=True).dt.tz_convert(None)
     for col in ("adj_o", "adj_d", "tempo", "barthag", "rank", "wab"):
         if col in data:
